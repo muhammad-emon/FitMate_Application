@@ -4,8 +4,9 @@ import {
   StyleSheet, StatusBar, KeyboardAvoidingView,
   Platform, ActivityIndicator, Alert,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { sendPasswordReset } from '../services/authService';
+import { COLORS, RADIUS, SAFE_TOP } from '../theme/colors';
 
 export default function ForgotPasswordScreen({ navigation }) {
   const [email, setEmail] = useState('');
@@ -34,34 +35,45 @@ export default function ForgotPasswordScreen({ navigation }) {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-      <StatusBar barStyle="light-content" />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.bgPrimary} />
 
       <View style={styles.container}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back</Text>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={COLORS.accent} />
+          <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
 
         {!sent ? (
-          <>
+          <View style={styles.card}>
             <View style={styles.header}>
-              <Text style={styles.icon}>🔑</Text>
+              <View style={styles.iconBox}>
+                <Ionicons name="key-outline" size={32} color={COLORS.secondary} />
+              </View>
               <Text style={styles.title}>Forgot Password?</Text>
               <Text style={styles.subtitle}>
-                Enter your email and we'll send you a link to reset your password.
+                Enter your email and we&apos;ll send you a link to reset your password.
               </Text>
             </View>
 
             <Text style={styles.label}>Email Address</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="you@example.com"
-              placeholderTextColor="#555555"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              value={email}
-              onChangeText={setEmail}
-            />
+            <View style={styles.inputRow}>
+              <Ionicons name="mail-outline" size={18} color={COLORS.textMuted} style={styles.inputIcon} />
+              <TextInput
+                style={styles.input}
+                placeholder="you@example.com"
+                placeholderTextColor={COLORS.textDim}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={email}
+                onChangeText={setEmail}
+              />
+            </View>
 
             <TouchableOpacity
               style={styles.btn}
@@ -69,42 +81,33 @@ export default function ForgotPasswordScreen({ navigation }) {
               disabled={loading}
               activeOpacity={0.85}
             >
-              <LinearGradient
-                colors={['#00C897', '#FF884B']}
-                style={styles.btnGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-              >
+              <View style={[styles.btnGradient, { backgroundColor: COLORS.accentDark }]}>
                 {loading
                   ? <ActivityIndicator color="#fff" />
                   : <Text style={styles.btnText}>Send Reset Link</Text>
                 }
-              </LinearGradient>
+              </View>
             </TouchableOpacity>
-          </>
+          </View>
         ) : (
-          // shown after the email is sent
           <View style={styles.successContainer}>
-            <Text style={styles.successIcon}>✅</Text>
-            <Text style={styles.successTitle}>Email Sent!</Text>
+            <View style={styles.successIconBox}>
+              <Ionicons name="checkmark-circle" size={56} color={COLORS.accent} />
+            </View>
+            <Text style={styles.successTitle}>Email Sent</Text>
             <Text style={styles.successMsg}>
               Check your inbox at{'\n'}
               <Text style={styles.emailHighlight}>{email}</Text>
               {'\n'}for the password reset link.
             </Text>
             <TouchableOpacity
-              style={styles.btn}
+              style={[styles.btn, { width: '100%' }]}
               onPress={() => navigation.navigate('Login')}
               activeOpacity={0.85}
             >
-              <LinearGradient
-                colors={['#00C897', '#FF884B']}
-                style={styles.btnGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-              >
+              <View style={[styles.btnGradient, { backgroundColor: COLORS.accentDark }]}>
                 <Text style={styles.btnText}>Back to Login</Text>
-              </LinearGradient>
+              </View>
             </TouchableOpacity>
           </View>
         )}
@@ -114,25 +117,48 @@ export default function ForgotPasswordScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingHorizontal: 28, paddingTop: 60 },
-  backBtn: { marginBottom: 32 },
-  backText: { color: '#00C897', fontSize: 16 },
-  header: { alignItems: 'center', marginBottom: 36 },
-  icon: { fontSize: 52, marginBottom: 16 },
-  title: { fontSize: 28, fontWeight: '800', color: '#fff', marginBottom: 10 },
-  subtitle: { fontSize: 14, color: '#9E9E9E', textAlign: 'center', lineHeight: 22 },
-  label: { color: '#9E9E9E', fontSize: 13, fontWeight: '600', marginBottom: 8 },
-  input: {
-    backgroundColor: '#1E1E1E', color: '#fff', borderRadius: 12,
-    paddingHorizontal: 16, paddingVertical: 14, fontSize: 15,
-    borderWidth: 1, borderColor: '#2C2C2C', marginBottom: 20,
+  container: { flex: 1, paddingHorizontal: 24, paddingTop: SAFE_TOP },
+  backBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    alignSelf: 'flex-start', minHeight: 44, marginBottom: 24,
   },
-  btn: { borderRadius: 14, overflow: 'hidden' },
-  btnGradient: { paddingVertical: 16, alignItems: 'center' },
-  btnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  successContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
-  successIcon: { fontSize: 64 },
-  successTitle: { fontSize: 28, fontWeight: '800', color: '#fff' },
-  successMsg: { fontSize: 15, color: '#9E9E9E', textAlign: 'center', lineHeight: 24 },
-  emailHighlight: { color: '#00C897', fontWeight: '700' },
+  backText: { color: COLORS.accent, fontSize: 15, fontWeight: '700' },
+  card: {
+    backgroundColor: COLORS.bgSecondary,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 24,
+  },
+  header: { alignItems: 'center', marginBottom: 28 },
+  iconBox: {
+    width: 64, height: 64, borderRadius: 20,
+    backgroundColor: COLORS.secondaryBg,
+    borderWidth: 1, borderColor: '#F9731644',
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 16,
+  },
+  title: { fontSize: 26, fontWeight: '900', color: COLORS.textPrimary, marginBottom: 8 },
+  subtitle: { fontSize: 14, color: COLORS.textMuted, textAlign: 'center', lineHeight: 22 },
+  label: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '700', marginBottom: 8 },
+  inputRow: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: COLORS.bgInner, borderRadius: RADIUS.md,
+    borderWidth: 1, borderColor: COLORS.border,
+    paddingHorizontal: 14, minHeight: 52, marginBottom: 20,
+  },
+  inputIcon: { marginRight: 10 },
+  input: { flex: 1, color: COLORS.textPrimary, fontSize: 15, paddingVertical: 12 },
+  btn: { borderRadius: RADIUS.md, overflow: 'hidden' },
+  btnGradient: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
+  btnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  successContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, paddingBottom: 60 },
+  successIconBox: {
+    width: 88, height: 88, borderRadius: 44,
+    backgroundColor: COLORS.accentBg,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  successTitle: { fontSize: 28, fontWeight: '900', color: COLORS.textPrimary },
+  successMsg: { fontSize: 15, color: COLORS.textMuted, textAlign: 'center', lineHeight: 24 },
+  emailHighlight: { color: COLORS.accent, fontWeight: '700' },
 });

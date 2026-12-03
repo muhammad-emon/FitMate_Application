@@ -3,20 +3,22 @@ import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   StatusBar, ActivityIndicator, RefreshControl, Modal, Alert,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { signOut } from 'firebase/auth';
 import { auth } from '../config/firebase';
 import { getAllUsers, getAllFeedback, setUserBan, deleteUserData } from '../services/firestoreService';
+import { COLORS, RADIUS, SAFE_TOP } from '../theme/colors';
 
-const ADMIN_EMAIL = 'fitmate.admin@gmail.com';
 const STARS = ['', '★', '★★', '★★★', '★★★★', '★★★★★'];
-const STAR_COLORS = ['', '#ef4444', '#f97316', '#eab308', '#84cc16', '#22c55e'];
+const STAR_COLORS = ['', COLORS.error, COLORS.secondary, COLORS.warning, '#84CC16', COLORS.success];
 const RATING_LABELS = ['', 'Terrible', 'Poor', 'Okay', 'Good', 'Excellent'];
 
 function StatCard({ icon, label, value, color }) {
   return (
-    <View style={[styles.statCard, { borderColor: color + '44' }]}>
-      <Text style={styles.statIcon}>{icon}</Text>
+    <View style={[styles.statCard, { borderColor: color + '38' }]}>
+      <View style={[styles.statIconBox, { backgroundColor: color + '1E' }]}>
+        <Ionicons name={icon} size={18} color={color} />
+      </View>
       <Text style={[styles.statValue, { color }]}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
@@ -24,15 +26,23 @@ function StatCard({ icon, label, value, color }) {
 }
 
 function UserCard({ user, onPress }) {
+  const isBanned = user.disabled === true;
   return (
-    <TouchableOpacity style={styles.userCard} onPress={onPress} activeOpacity={0.8}>
-      <View style={styles.userAvatar}>
-        <Text style={styles.userAvatarText}>
+    <TouchableOpacity style={[styles.userCard, isBanned && { borderColor: '#EF444466' }]} onPress={onPress} activeOpacity={0.8}>
+      <View style={[styles.userAvatar, isBanned && { backgroundColor: '#EF444422' }]}>
+        <Text style={[styles.userAvatarText, isBanned && { color: COLORS.error }]}>
           {(user.displayName || user.name || user.email || 'U')[0].toUpperCase()}
         </Text>
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.userName}>{user.displayName || user.name || 'No name'}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Text style={styles.userName}>{user.displayName || user.name || 'No name'}</Text>
+          {isBanned && (
+            <View style={styles.bannedChip}>
+              <Text style={styles.bannedChipText}>BANNED</Text>
+            </View>
+          )}
+        </View>
         <Text style={styles.userEmail}>{user.email || user.uid}</Text>
         <View style={styles.userTags}>
           {user.goal && <View style={styles.tag}><Text style={styles.tagText}>{user.goal}</Text></View>}
@@ -40,7 +50,7 @@ function UserCard({ user, onPress }) {
           {user.bmi && <View style={styles.tag}><Text style={styles.tagText}>BMI {parseFloat(user.bmi).toFixed(1)}</Text></View>}
         </View>
       </View>
-      <Text style={styles.chevron}>›</Text>
+      <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
     </TouchableOpacity>
   );
 }
@@ -52,10 +62,10 @@ function FeedbackCard({ fb }) {
   return (
     <View style={styles.feedbackCard}>
       <View style={styles.feedbackHeader}>
-        <Text style={[styles.feedbackStars, { color: STAR_COLORS[fb.rating] || '#00C897' }]}>
+        <Text style={[styles.feedbackStars, { color: STAR_COLORS[fb.rating] || COLORS.accent }]}>
           {STARS[fb.rating] || '?'}
         </Text>
-        <Text style={[styles.feedbackRatingLabel, { color: STAR_COLORS[fb.rating] || '#00C897' }]}>
+        <Text style={[styles.feedbackRatingLabel, { color: STAR_COLORS[fb.rating] || COLORS.accent }]}>
           {RATING_LABELS[fb.rating] || ''}
         </Text>
         <Text style={styles.feedbackDate}>{ts}</Text>
@@ -81,7 +91,7 @@ function UserDetailModal({ user, onClose, onUpdate }) {
     ['BMI',  user.bmi  ? parseFloat(user.bmi).toFixed(2)         : null],
     ['BMR',  user.bmr  ? Math.round(user.bmr)  + ' kcal'         : null],
     ['TDEE', user.tdee ? Math.round(user.tdee) + ' kcal'         : null],
-    ['Status', isBanned ? '🚫 Banned' : '✅ Active'],
+    ['Status', isBanned ? 'Banned' : 'Active'],
   ].filter(([, v]) => v != null);
 
   async function handleBan() {
@@ -138,23 +148,21 @@ function UserDetailModal({ user, onClose, onUpdate }) {
     <Modal visible animationType="slide" transparent>
       <View style={styles.modalOverlay}>
         <View style={styles.modalBox}>
-          <LinearGradient colors={['#1E1E1E', '#121212']} style={StyleSheet.absoluteFill} />
           <View style={styles.modalHeader}>
             <View style={{ flex: 1 }}>
               <Text style={styles.modalTitle}>{user.displayName || user.name || 'User'}</Text>
               <Text style={styles.modalEmail}>{user.email || user.uid}</Text>
               {isBanned && (
                 <View style={styles.bannedBadge}>
-                  <Text style={styles.bannedBadgeText}>🚫 BANNED</Text>
+                  <Text style={styles.bannedBadgeText}>BANNED</Text>
                 </View>
               )}
             </View>
-            <TouchableOpacity onPress={onClose}>
-              <Text style={styles.modalClose}>✕</Text>
+            <TouchableOpacity onPress={onClose} style={styles.modalCloseBtn}>
+              <Ionicons name="close" size={22} color={COLORS.textMuted} />
             </TouchableOpacity>
           </View>
 
-          {/* Profile fields */}
           <ScrollView style={{ marginTop: 12, maxHeight: 280 }}>
             {fields.map(([k, v]) => (
               <View key={k} style={styles.detailRow}>
@@ -164,24 +172,28 @@ function UserDetailModal({ user, onClose, onUpdate }) {
             ))}
           </ScrollView>
 
-          {/* Management actions */}
           <View style={styles.actionRow}>
             <TouchableOpacity
               style={[styles.actionBtn, isBanned ? styles.actionUnban : styles.actionBan]}
               onPress={handleBan}
               disabled={working}
             >
-              {working
-                ? <ActivityIndicator color="#fff" size="small" />
-                : <Text style={styles.actionBtnText}>{isBanned ? '✅ Unban' : '🚫 Ban'}</Text>
-              }
+              {working ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <>
+                  <Ionicons name={isBanned ? 'checkmark-circle-outline' : 'ban-outline'} size={16} color="#fff" />
+                  <Text style={styles.actionBtnText}>{isBanned ? 'Unban' : 'Ban'}</Text>
+                </>
+              )}
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.actionBtn, styles.actionDelete]}
               onPress={handleDelete}
               disabled={working}
             >
-              <Text style={styles.actionBtnText}>🗑 Delete Data</Text>
+              <Ionicons name="trash-outline" size={16} color="#fff" />
+              <Text style={styles.actionBtnText}>Delete Data</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -228,8 +240,8 @@ export default function AdminScreen() {
   if (loading) {
     return (
       <View style={styles.centered}>
-        <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-        <ActivityIndicator size="large" color="#00C897" />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+        <ActivityIndicator size="large" color={COLORS.accent} />
         <Text style={styles.loadingText}>Loading admin data...</Text>
       </View>
     );
@@ -237,14 +249,19 @@ export default function AdminScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-      <StatusBar barStyle="light-content" />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.bgPrimary} />
 
       {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>🛡️ Admin Panel</Text>
-          <Text style={styles.headerSub}>FitMate Dashboard</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={styles.headerIconBox}>
+            <Ionicons name="shield-checkmark" size={20} color={COLORS.accent} />
+          </View>
+          <View>
+            <Text style={styles.headerTitle}>Admin Panel</Text>
+            <Text style={styles.headerSub}>FitMate Management</Text>
+          </View>
         </View>
         <TouchableOpacity
           style={styles.logoutBtn}
@@ -255,86 +272,90 @@ export default function AdminScreen() {
             ])
           }
         >
-          <Text style={styles.logoutText}>⏻ Logout</Text>
+          <Ionicons name="log-out-outline" size={16} color={COLORS.error} />
+          <Text style={styles.logoutText}>Logout</Text>
         </TouchableOpacity>
       </View>
 
       {/* Tabs */}
       <View style={styles.tabRow}>
         {[
-          { id: 'overview', label: '📊 Overview' },
-          { id: 'users',    label: `👥 Users (${users.length})` },
-          { id: 'feedback', label: `💬 Feedback (${feedback.length})` },
-        ].map(t => (
-          <TouchableOpacity
-            key={t.id}
-            style={[styles.tabBtn, activeTab === t.id && styles.tabBtnActive]}
-            onPress={() => setActiveTab(t.id)}
-          >
-            <Text style={[styles.tabBtnText, activeTab === t.id && styles.tabBtnTextActive]}>
-              {t.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
+          { id: 'overview', label: 'Overview', icon: 'stats-chart-outline' },
+          { id: 'users',    label: `Users (${users.length})`, icon: 'people-outline' },
+          { id: 'feedback', label: `Feedback (${feedback.length})`, icon: 'chatbubbles-outline' },
+        ].map(t => {
+          const active = activeTab === t.id;
+          return (
+            <TouchableOpacity
+              key={t.id}
+              style={[styles.tabBtn, active && styles.tabBtnActive]}
+              onPress={() => setActiveTab(t.id)}
+            >
+              <Ionicons name={t.icon} size={14} color={active ? COLORS.accent : COLORS.textMuted} />
+              <Text style={[styles.tabBtnText, active && styles.tabBtnTextActive]}>
+                {t.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       <ScrollView
         contentContainerStyle={styles.scroll}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#00C897" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.accent} />}
       >
-        {/* ── OVERVIEW ── */}
         {activeTab === 'overview' && (
           <>
             <View style={styles.statRow}>
-              <StatCard icon="👥" label="Total Users"    value={users.length}    color="#00C897" />
-              <StatCard icon="💬" label="Feedbacks"      value={feedback.length} color="#FF884B" />
-              <StatCard icon="⭐" label="Avg Rating"     value={avgRating}       color="#f59e0b" />
+              <StatCard icon="people-outline"      label="Total Users" value={users.length}    color={COLORS.accent} />
+              <StatCard icon="chatbubbles-outline" label="Feedbacks"   value={feedback.length} color={COLORS.secondary} />
+              <StatCard icon="star-outline"        label="Avg Rating"  value={avgRating}       color={COLORS.warning} />
             </View>
 
-            <Text style={styles.sectionTitle}>Rating Breakdown</Text>
-            {[5,4,3,2,1].map(r => {
-              const count = feedback.filter(f => f.rating === r).length;
-              const pct   = feedback.length ? (count / feedback.length) * 100 : 0;
-              return (
-                <View key={r} style={styles.ratingRow}>
-                  <Text style={[styles.ratingStarLabel, { color: STAR_COLORS[r] }]}>{STARS[r]}</Text>
-                  <View style={styles.ratingBar}>
-                    <View style={[styles.ratingBarFill, { width: `${pct}%`, backgroundColor: STAR_COLORS[r] }]} />
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>Rating Breakdown</Text>
+              {[5, 4, 3, 2, 1].map(r => {
+                const count = feedback.filter(f => f.rating === r).length;
+                const pct   = feedback.length ? (count / feedback.length) * 100 : 0;
+                return (
+                  <View key={r} style={styles.ratingRow}>
+                    <Text style={[styles.ratingStarLabel, { color: STAR_COLORS[r] }]}>{STARS[r]}</Text>
+                    <View style={styles.ratingBar}>
+                      <View style={[styles.ratingBarFill, { width: `${pct}%`, backgroundColor: STAR_COLORS[r] }]} />
+                    </View>
+                    <Text style={styles.ratingCount}>{count}</Text>
                   </View>
-                  <Text style={styles.ratingCount}>{count}</Text>
-                </View>
-              );
-            })}
+                );
+              })}
+            </View>
 
-            <Text style={styles.sectionTitle}>Recent Feedback</Text>
+            <Text style={styles.sectionTitle}>RECENT FEEDBACK</Text>
             {feedback.slice(0, 3).map(f => <FeedbackCard key={f.id} fb={f} />)}
 
-            <Text style={styles.sectionTitle}>Recent Users</Text>
+            <Text style={styles.sectionTitle}>RECENT USERS</Text>
             {users.slice(0, 5).map(u => (
               <UserCard key={u.uid} user={u} onPress={() => setSelectedUser(u)} />
             ))}
           </>
         )}
 
-        {/* ── USERS ── */}
         {activeTab === 'users' && (
           <>
-            <Text style={styles.sectionTitle}>All Registered Users</Text>
+            <Text style={styles.sectionTitle}>ALL REGISTERED USERS</Text>
             {users.length === 0
               ? <Text style={styles.emptyText}>No users found.</Text>
               : users.map(u => (
-          <UserCard key={u.uid} user={u} onPress={() => setSelectedUser(u)} />
+                  <UserCard key={u.uid} user={u} onPress={() => setSelectedUser(u)} />
                 ))
             }
           </>
         )}
 
-        {/* ── FEEDBACK ── */}
         {activeTab === 'feedback' && (
           <>
             <View style={styles.filterRow}>
               <Text style={styles.filterLabel}>Filter:</Text>
-              {[0,5,4,3,2,1].map(r => (
+              {[0, 5, 4, 3, 2, 1].map(r => (
                 <TouchableOpacity
                   key={r}
                   style={[styles.filterBtn, filterRating === r && styles.filterBtnActive]}
@@ -347,7 +368,7 @@ export default function AdminScreen() {
               ))}
             </View>
             {filteredFeedback.length === 0
-              ? <Text style={styles.emptyText}>No feedback yet. Update Firestore rules to enable admin reads.</Text>
+              ? <Text style={styles.emptyText}>No feedback matching this filter.</Text>
               : filteredFeedback.map(f => <FeedbackCard key={f.id} fb={f} />)
             }
           </>
@@ -367,113 +388,128 @@ export default function AdminScreen() {
 
 const styles = StyleSheet.create({
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 },
-  loadingText: { color: '#9E9E9E', fontSize: 14 },
-  header: { paddingTop: 52, paddingHorizontal: 20, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  headerTitle: { color: '#fff', fontSize: 24, fontWeight: '800' },
-  headerSub: { color: '#00C897', fontSize: 13, fontWeight: '600' },
-  logoutBtn: {
-    backgroundColor: '#1E1E1E', borderWidth: 1, borderColor: '#ef4444',
-    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10,
-  },
-  logoutText: { color: '#ef4444', fontSize: 13, fontWeight: '700' },
-  tabRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginBottom: 4 },
-  tabBtn: {
-    flex: 1, paddingVertical: 8, borderRadius: 10, alignItems: 'center',
-    backgroundColor: '#1E1E1E',
-  },
-  tabBtnActive: { backgroundColor: '#00C897' },
-  tabBtnText: { color: '#666666', fontSize: 11, fontWeight: '700' },
-  tabBtnTextActive: { color: '#fff' },
-  scroll: { padding: 16, paddingBottom: 48, gap: 12 },
-  sectionTitle: { color: '#9E9E9E', fontSize: 13, fontWeight: '700', marginTop: 8, marginBottom: 4 },
-  emptyText: { color: '#555555', fontSize: 13, textAlign: 'center', padding: 20, lineHeight: 20 },
+  loadingText: { color: COLORS.textMuted, fontSize: 14 },
 
-  // Stats
+  header: {
+    paddingTop: SAFE_TOP, paddingHorizontal: 20, paddingBottom: 14,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+  },
+  headerIconBox: {
+    width: 40, height: 40, borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.accentBg, borderWidth: 1, borderColor: '#10B98144',
+    alignItems: 'center', justifyContent: 'center',
+  },
+  headerTitle: { color: COLORS.textPrimary, fontSize: 22, fontWeight: '900' },
+  headerSub: { color: COLORS.accent, fontSize: 12, fontWeight: '700' },
+  logoutBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: COLORS.bgSecondary, borderWidth: 1, borderColor: COLORS.border,
+    paddingHorizontal: 14, minHeight: 40, borderRadius: RADIUS.sm,
+  },
+  logoutText: { color: COLORS.error, fontSize: 13, fontWeight: '700' },
+
+  tabRow: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginBottom: 8 },
+  tabBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5,
+    minHeight: 42, borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.bgSecondary, borderWidth: 1, borderColor: COLORS.border,
+  },
+  tabBtnActive: { borderColor: COLORS.accent, backgroundColor: COLORS.accentBg },
+  tabBtnText: { color: COLORS.textMuted, fontSize: 12, fontWeight: '700' },
+  tabBtnTextActive: { color: COLORS.accent },
+
+  scroll: { padding: 16, paddingBottom: 48, gap: 12 },
+
   statRow: { flexDirection: 'row', gap: 10 },
   statCard: {
-    flex: 1, backgroundColor: '#1E1E1E', borderRadius: 14, padding: 14,
-    alignItems: 'center', gap: 4, borderWidth: 1,
+    flex: 1, backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg,
+    padding: 14, alignItems: 'center', gap: 6, borderWidth: 1,
   },
-  statIcon: { fontSize: 22 },
-  statValue: { fontSize: 24, fontWeight: '800' },
-  statLabel: { color: '#666666', fontSize: 11, fontWeight: '600' },
+  statIconBox: { width: 34, height: 34, borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center' },
+  statValue: { fontSize: 22, fontWeight: '900' },
+  statLabel: { color: COLORS.textMuted, fontSize: 11, fontWeight: '600', textAlign: 'center' },
 
-  // Rating breakdown
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  ratingStarLabel: { fontSize: 12, width: 60, fontWeight: '700' },
-  ratingBar: { flex: 1, height: 8, backgroundColor: '#1E1E1E', borderRadius: 4, overflow: 'hidden' },
-  ratingBarFill: { height: '100%', borderRadius: 4 },
-  ratingCount: { color: '#666666', fontSize: 12, width: 24, textAlign: 'right' },
+  card: {
+    backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg,
+    padding: 16, borderWidth: 1, borderColor: COLORS.border, gap: 8,
+  },
+  cardTitle: { color: COLORS.textPrimary, fontSize: 15, fontWeight: '800', marginBottom: 4 },
+  sectionTitle: { color: COLORS.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 1, marginTop: 6 },
 
-  // User card
+  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  ratingStarLabel: { width: 72, fontSize: 12 },
+  ratingBar: { flex: 1, height: 8, backgroundColor: COLORS.bgInner, borderRadius: 4, overflow: 'hidden' },
+  ratingBarFill: { height: 8, borderRadius: 4 },
+  ratingCount: { width: 24, color: COLORS.textSecondary, fontSize: 12, textAlign: 'right', fontWeight: '700' },
+
   userCard: {
-    backgroundColor: '#1E1E1E', borderRadius: 14, padding: 14, borderWidth: 1,
-    borderColor: '#2C2C2C', flexDirection: 'row', alignItems: 'center', gap: 12,
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg,
+    padding: 14, borderWidth: 1, borderColor: COLORS.border,
   },
   userAvatar: {
-    width: 42, height: 42, borderRadius: 21, backgroundColor: '#00C897',
-    justifyContent: 'center', alignItems: 'center',
+    width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.accentBg,
+    alignItems: 'center', justifyContent: 'center',
   },
-  userAvatarText: { color: '#fff', fontSize: 18, fontWeight: '800' },
-  userName: { color: '#E0E0E0', fontSize: 15, fontWeight: '700' },
-  userEmail: { color: '#666666', fontSize: 12, marginTop: 2 },
-  userTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 },
-  tag: { backgroundColor: '#121212', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8 },
-  tagText: { color: '#00C897', fontSize: 10, fontWeight: '700' },
-  chevron: { color: '#555555', fontSize: 22 },
+  userAvatarText: { color: COLORS.accent, fontSize: 18, fontWeight: '900' },
+  userName: { color: COLORS.textPrimary, fontSize: 15, fontWeight: '800' },
+  userEmail: { color: COLORS.textMuted, fontSize: 12, marginTop: 2 },
+  userTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  tag: { backgroundColor: COLORS.bgInner, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: COLORS.borderSubtle },
+  tagText: { color: COLORS.textSecondary, fontSize: 11, fontWeight: '600' },
+  bannedChip: { backgroundColor: '#EF444422', borderColor: COLORS.error, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  bannedChipText: { color: COLORS.error, fontSize: 10, fontWeight: '800' },
 
-  // Feedback card
   feedbackCard: {
-    backgroundColor: '#1E1E1E', borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: '#2C2C2C', gap: 6,
+    backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg,
+    padding: 14, borderWidth: 1, borderColor: COLORS.border, gap: 6,
   },
   feedbackHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  feedbackStars: { fontSize: 16, fontWeight: '800' },
-  feedbackRatingLabel: { fontSize: 13, fontWeight: '700', flex: 1 },
-  feedbackDate: { color: '#555555', fontSize: 11 },
-  feedbackEmail: { color: '#00C897', fontSize: 12, fontWeight: '600' },
-  feedbackMessage: { color: '#C8C8C8', fontSize: 14, lineHeight: 20 },
+  feedbackStars: { fontSize: 14 },
+  feedbackRatingLabel: { fontSize: 12, fontWeight: '800' },
+  feedbackDate: { marginLeft: 'auto', color: COLORS.textDim, fontSize: 11 },
+  feedbackEmail: { color: COLORS.textMuted, fontSize: 12 },
+  feedbackMessage: { color: COLORS.textPrimary, fontSize: 14, lineHeight: 20 },
 
-  // Filter
-  filterRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  filterLabel: { color: '#666666', fontSize: 13, fontWeight: '700' },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  filterLabel: { color: COLORS.textMuted, fontSize: 12, fontWeight: '700', marginRight: 4 },
   filterBtn: {
-    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
-    backgroundColor: '#1E1E1E', borderWidth: 1, borderColor: '#2C2C2C',
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADIUS.full,
+    backgroundColor: COLORS.bgSecondary, borderWidth: 1, borderColor: COLORS.border,
   },
-  filterBtnActive: { backgroundColor: '#00C897', borderColor: '#00C897' },
-  filterBtnText: { color: '#666666', fontSize: 13, fontWeight: '600' },
-  filterBtnTextActive: { color: '#fff' },
+  filterBtnActive: { backgroundColor: COLORS.accentBg, borderColor: COLORS.accent },
+  filterBtnText: { color: COLORS.textMuted, fontSize: 12, fontWeight: '700' },
+  filterBtnTextActive: { color: COLORS.accent },
 
-  // Modal
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
+  emptyText: { color: COLORS.textMuted, fontSize: 13, textAlign: 'center', paddingVertical: 20 },
+
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' },
   modalBox: {
-    backgroundColor: '#1E1E1E', borderTopLeftRadius: 24, borderTopRightRadius: 24,
-    padding: 24, maxHeight: '75%', overflow: 'hidden',
+    backgroundColor: COLORS.bgSecondary, borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    padding: 20, borderTopWidth: 1, borderColor: COLORS.border,
   },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  modalTitle: { color: '#fff', fontSize: 20, fontWeight: '800' },
-  modalClose: { color: '#666666', fontSize: 22, fontWeight: '700' },
-  modalEmail: { color: '#00C897', fontSize: 13, marginTop: 4 },
+  modalHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  modalTitle: { color: COLORS.textPrimary, fontSize: 20, fontWeight: '900' },
+  modalEmail: { color: COLORS.textMuted, fontSize: 13, marginTop: 2 },
+  modalCloseBtn: { padding: 6 },
+  bannedBadge: {
+    alignSelf: 'flex-start', marginTop: 6, backgroundColor: '#EF444422',
+    borderWidth: 1, borderColor: COLORS.error, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2,
+  },
+  bannedBadgeText: { color: COLORS.error, fontSize: 11, fontWeight: '800' },
   detailRow: {
     flexDirection: 'row', justifyContent: 'space-between',
-    paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#1E1E1E',
+    paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: COLORS.borderSubtle,
   },
-  detailKey: { color: '#666666', fontSize: 14 },
-  detailVal: { color: '#E0E0E0', fontSize: 14, fontWeight: '600' },
-
-  // Banned badge
-  bannedBadge: {
-    backgroundColor: '#ef444422', borderWidth: 1, borderColor: '#ef4444',
-    borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start', marginTop: 4,
+  detailKey: { color: COLORS.textMuted, fontSize: 13 },
+  detailVal: { color: COLORS.textPrimary, fontSize: 13, fontWeight: '700' },
+  actionRow: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  actionBtn: {
+    flex: 1, minHeight: 48, borderRadius: RADIUS.md,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
   },
-  bannedBadgeText: { color: '#ef4444', fontSize: 11, fontWeight: '800' },
-
-  // Action buttons
-  actionRow: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  actionBtn: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center' },
-  actionBan:    { backgroundColor: '#f97316' },
-  actionUnban:  { backgroundColor: '#22c55e' },
-  actionDelete: { backgroundColor: '#ef4444' },
-  actionBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  actionBan: { backgroundColor: COLORS.secondary },
+  actionUnban: { backgroundColor: COLORS.accent },
+  actionDelete: { backgroundColor: COLORS.error },
+  actionBtnText: { color: '#fff', fontSize: 14, fontWeight: '800' },
 });

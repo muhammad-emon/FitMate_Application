@@ -4,11 +4,12 @@ import {
   StyleSheet, StatusBar, KeyboardAvoidingView,
   Platform, ScrollView, ActivityIndicator, Alert, Image,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { signIn } from '../services/authService';
 import { getUserProfile } from '../services/firestoreService';
 import { signOut } from 'firebase/auth';
 import { auth } from '../config/firebase';
+import { COLORS, RADIUS, SAFE_TOP } from '../theme/colors';
 
 export default function LoginScreen({ navigation }) {
   const [email, setEmail] = useState('');
@@ -35,7 +36,6 @@ export default function LoginScreen({ navigation }) {
 
       // nothing to navigate here, AppNavigator picks up the login by itself
     } catch (err) {
-      // firebase codes look scary, so show plain messages instead
       const msg =
         err.code === 'auth/user-not-found' ? 'No account found with this email.' :
         err.code === 'auth/wrong-password' ? 'Incorrect password.' :
@@ -50,48 +50,71 @@ export default function LoginScreen({ navigation }) {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-      <StatusBar barStyle="light-content" />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.bgPrimary} />
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Text style={styles.backText}>← Back</Text>
+        <TouchableOpacity
+          style={styles.backBtn}
+          onPress={() => navigation.goBack()}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Ionicons name="arrow-back" size={20} color={COLORS.accent} />
+          <Text style={styles.backText}>Back</Text>
         </TouchableOpacity>
 
         <View style={styles.header}>
-          <Image
-            source={require('../../assets/icon.png')}
-            style={styles.logoImage}
-            resizeMode="cover"
-          />
+          <View style={styles.logoRing}>
+            <Image
+              source={require('../../assets/icon.png')}
+              style={styles.logoImage}
+              resizeMode="cover"
+            />
+          </View>
           <Text style={styles.title}>Welcome Back</Text>
           <Text style={styles.subtitle}>Log in to continue your fitness journey</Text>
         </View>
 
-        <View style={styles.form}>
-          <Text style={styles.label}>Email</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="you@example.com"
-            placeholderTextColor="#555555"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            value={email}
-            onChangeText={setEmail}
-          />
+        <View style={styles.formCard}>
+          <Text style={styles.label}>Email Address</Text>
+          <View style={styles.inputRow}>
+            <Ionicons name="mail-outline" size={18} color={COLORS.textMuted} style={styles.inputIcon} />
+            <TextInput
+              style={styles.input}
+              placeholder="you@example.com"
+              placeholderTextColor={COLORS.textDim}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              value={email}
+              onChangeText={setEmail}
+            />
+          </View>
 
           <Text style={styles.label}>Password</Text>
-          <View style={styles.passwordRow}>
+          <View style={styles.inputRow}>
+            <Ionicons name="lock-closed-outline" size={18} color={COLORS.textMuted} style={styles.inputIcon} />
             <TextInput
-              style={[styles.input, { flex: 1, marginBottom: 0 }]}
+              style={styles.input}
               placeholder="Enter your password"
-              placeholderTextColor="#555555"
+              placeholderTextColor={COLORS.textDim}
               secureTextEntry={!showPassword}
+              autoComplete="password"
               value={password}
               onChangeText={setPassword}
             />
-            <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowPassword(!showPassword)}>
-              <Text style={styles.eyeText}>{showPassword ? '🙈' : '👁️'}</Text>
+            <TouchableOpacity
+              style={styles.eyeBtn}
+              onPress={() => setShowPassword(!showPassword)}
+              accessibilityRole="button"
+              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+            >
+              <Ionicons
+                name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                size={20}
+                color={COLORS.textMuted}
+              />
             </TouchableOpacity>
           </View>
 
@@ -102,32 +125,28 @@ export default function LoginScreen({ navigation }) {
             <Text style={styles.forgotText}>Forgot Password?</Text>
           </TouchableOpacity>
 
-          {/* disabled while loading so it can't be tapped twice */}
           <TouchableOpacity
             style={styles.loginBtn}
             onPress={handleLogin}
             disabled={loading}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Login"
           >
-            <LinearGradient
-              colors={['#00C897', '#FF884B']}
-              style={styles.btnGradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-            >
+            <View style={[styles.btnGradient, { backgroundColor: COLORS.accentDark }]}>
               {loading
                 ? <ActivityIndicator color="#fff" />
                 : <Text style={styles.loginBtnText}>Login</Text>
               }
-            </LinearGradient>
+            </View>
           </TouchableOpacity>
+        </View>
 
-          <View style={styles.signupRow}>
-            <Text style={styles.signupPrompt}>Don't have an account? </Text>
-            <TouchableOpacity onPress={() => navigation.navigate('Signup')}>
-              <Text style={styles.signupLink}>Sign Up</Text>
-            </TouchableOpacity>
-          </View>
+        <View style={styles.signupRow}>
+          <Text style={styles.signupPrompt}>Don&apos;t have an account? </Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Signup')}>
+            <Text style={styles.signupLink}>Sign Up</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -135,30 +154,48 @@ export default function LoginScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 1, paddingHorizontal: 28, paddingBottom: 40 },
-  backBtn: { marginTop: 60, marginBottom: 20 },
-  backText: { color: '#00C897', fontSize: 16 },
-  header: { alignItems: 'center', marginBottom: 36 },
-  // radius = half the size to make the logo round
-  logoImage: { width: 90, height: 90, borderRadius: 45, marginBottom: 12 },
-  title: { fontSize: 30, fontWeight: '800', color: '#fff' },
-  subtitle: { fontSize: 14, color: '#9E9E9E', marginTop: 6, textAlign: 'center' },
-  form: { gap: 6 },
-  label: { color: '#9E9E9E', fontSize: 13, fontWeight: '600', marginBottom: 4, marginTop: 10 },
-  input: {
-    backgroundColor: '#1E1E1E', color: '#fff', borderRadius: 12,
-    paddingHorizontal: 16, paddingVertical: 14, fontSize: 15,
-    borderWidth: 1, borderColor: '#2C2C2C', marginBottom: 4,
+  scroll: { flexGrow: 1, paddingHorizontal: 24, paddingTop: SAFE_TOP, paddingBottom: 40 },
+  backBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    alignSelf: 'flex-start', minHeight: 44, marginBottom: 12,
   },
-  passwordRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-  eyeBtn: { backgroundColor: '#1E1E1E', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#2C2C2C' },
-  eyeText: { fontSize: 18 },
-  forgotBtn: { alignSelf: 'flex-end', marginTop: 4, marginBottom: 20 },
-  forgotText: { color: '#00C897', fontSize: 13, fontWeight: '600' },
-  loginBtn: { borderRadius: 14, overflow: 'hidden', marginBottom: 24 },
-  btnGradient: { paddingVertical: 16, alignItems: 'center' },
-  loginBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  signupRow: { flexDirection: 'row', justifyContent: 'center' },
-  signupPrompt: { color: '#666666', fontSize: 14 },
-  signupLink: { color: '#00C897', fontSize: 14, fontWeight: '700' },
+  backText: { color: COLORS.accent, fontSize: 15, fontWeight: '700' },
+  header: { alignItems: 'center', marginBottom: 28 },
+  logoRing: {
+    padding: 4, borderRadius: 48, borderWidth: 1.5,
+    borderColor: '#10B98144', backgroundColor: COLORS.bgSecondary, marginBottom: 14,
+  },
+  logoImage: { width: 80, height: 80, borderRadius: 40 },
+  title: { fontSize: 28, fontWeight: '900', color: COLORS.textPrimary },
+  subtitle: { fontSize: 14, color: COLORS.textMuted, marginTop: 6 },
+  formCard: {
+    backgroundColor: COLORS.bgSecondary,
+    borderRadius: RADIUS.xl,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 20,
+    marginBottom: 20,
+  },
+  label: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '700', marginBottom: 8, marginTop: 10 },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.bgInner,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 14,
+    minHeight: 52,
+  },
+  inputIcon: { marginRight: 10 },
+  input: { flex: 1, color: COLORS.textPrimary, fontSize: 15, paddingVertical: 12 },
+  eyeBtn: { padding: 8, marginRight: -4 },
+  forgotBtn: { alignSelf: 'flex-end', marginTop: 12, marginBottom: 20, paddingVertical: 4 },
+  forgotText: { color: COLORS.secondary, fontSize: 13, fontWeight: '700' },
+  loginBtn: { borderRadius: RADIUS.md, overflow: 'hidden' },
+  btnGradient: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
+  loginBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  signupRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingVertical: 8 },
+  signupPrompt: { color: COLORS.textMuted, fontSize: 14 },
+  signupLink: { color: COLORS.accent, fontSize: 14, fontWeight: '800' },
 });

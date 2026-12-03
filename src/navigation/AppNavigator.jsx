@@ -128,7 +128,7 @@ export default function AppNavigator() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: '#121212' },
+  flex: { flex: 1, backgroundColor: '#0B1117' },
   screenArea: { flex: 1 },
-  loading: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#121212' },
+  loading: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#0B1117' },
 });
