@@ -3,12 +3,12 @@ import {
   View, Text, ScrollView, TouchableOpacity, TextInput,
   StyleSheet, StatusBar, ActivityIndicator, Alert,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { auth } from '../config/firebase';
 import { getUserProfile, saveWeightLog, getWeightLog, saveUserProfile } from '../services/firestoreService';
 import { calculateBMI, calculateTDEE, calculateBMR } from '../utils/metricsCalculator';
+import { COLORS, RADIUS, SAFE_TOP } from '../theme/colors';
 
-// Returns a greeting string based on the current hour — simple but keeps the UI feeling alive
 function getGreeting() {
   const h = new Date().getHours();
   if (h < 12) return 'Good morning';
@@ -16,55 +16,48 @@ function getGreeting() {
   return 'Good evening';
 }
 
-// Small reusable card for displaying a single metric (BMI, TDEE, weight, etc.)
-// The border color uses an alpha suffix ('44') to get a subtle tinted border without a full opacity prop
 function StatCard({ icon, label, value, unit, color }) {
   return (
-    <View style={[styles.statCard, { borderColor: color + '44' }]}>
-      <Text style={styles.statIcon}>{icon}</Text>
-      <Text style={[styles.statValue, { color }]}>{value}</Text>
-      <Text style={styles.statUnit}>{unit}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+    <View style={[styles.statCard, { borderColor: color + '38' }]}>
+      <View style={[styles.statIconBox, { backgroundColor: color + '1E' }]}>
+        <Ionicons name={icon} size={18} color={color} />
+      </View>
+      <Text style={[styles.statValue, { color }]} numberOfLines={1}>{value}</Text>
+      <Text style={styles.statLabel}>
+        {label}{unit ? ` (${unit})` : ''}
+      </Text>
     </View>
   );
 }
 
-// Renders a simple bar chart from the weight log entries
-// Bars are sized relative to the min/max range so even small differences are visible
 function WeightBarChart({ data }) {
-  // data comes in newest-first from Firestore; flip it so the chart reads left→right chronologically
   const entries = [...data].reverse();
   const weights = entries.map(e => parseFloat(e.weight));
   const minW = Math.min(...weights);
   const maxW = Math.max(...weights);
-  // Avoid division by zero when all entries have the same weight
   const range = maxW - minW || 1;
-  const CHART_H = 72;
-  const MIN_BAR = 10; // minimum bar height so even the lowest entry is still visible
+  const CHART_H = 74;
+  const MIN_BAR = 12;
 
   return (
     <View>
-      {/* Bars */}
       <View style={styles.chartBars}>
         {entries.map((entry, i) => {
           const w = parseFloat(entry.weight);
-          // Scale bar height proportionally within the chart area, offset by MIN_BAR floor
           const barH = ((w - minW) / range) * CHART_H + MIN_BAR;
           const isLatest = i === entries.length - 1;
-          // Firestore Timestamps have a toDate() method; fall back to now if somehow missing
           const date = entry.date?.toDate ? entry.date.toDate() : new Date();
           const label = `${date.getMonth() + 1}/${date.getDate()}`;
           return (
             <View key={entry.id || i} style={styles.chartBarCol}>
-              {/* Show weight value above the bar; highlight the most recent entry in green */}
-              <Text style={[styles.chartBarVal, { color: isLatest ? '#00C897' : '#9E9E9E' }]}>
+              <Text style={[styles.chartBarVal, { color: isLatest ? COLORS.accent : COLORS.textMuted }]}>
                 {w}
               </Text>
               <View style={styles.chartBarTrack}>
                 <View
                   style={[
                     styles.chartBar,
-                    { height: barH, backgroundColor: isLatest ? '#00C897' : '#2C2C2C' },
+                    { height: barH, backgroundColor: isLatest ? COLORS.accent : COLORS.bgElevated },
                     isLatest && styles.chartBarLatest,
                   ]}
                 />
@@ -74,16 +67,19 @@ function WeightBarChart({ data }) {
           );
         })}
       </View>
-      {/* Trend summary — only makes sense once there are at least 2 entries to compare */}
       {entries.length >= 2 && (() => {
-        // Diff between the last and first entry to figure out overall direction
         const diff = (weights[weights.length - 1] - weights[0]).toFixed(1);
         const isDown = diff < 0;
+        const trendColor = isDown ? COLORS.accent : COLORS.secondary;
         return (
-          <View style={styles.chartTrend}>
-            {/* Green for weight loss, orange for gain — feels more motivating this way */}
-            <Text style={[styles.chartTrendText, { color: isDown ? '#00C897' : '#FF884B' }]}>
-              {isDown ? '\u25bc' : '\u25b2'} {Math.abs(diff)} kg over {entries.length} entries
+          <View style={[styles.chartTrend, { backgroundColor: trendColor + '16', borderColor: trendColor + '33' }]}>
+            <Ionicons
+              name={isDown ? 'trending-down' : 'trending-up'}
+              size={16}
+              color={trendColor}
+            />
+            <Text style={[styles.chartTrendText, { color: trendColor }]}>
+              {Math.abs(diff)} kg over {entries.length} entries
             </Text>
           </View>
         );
@@ -92,31 +88,24 @@ function WeightBarChart({ data }) {
   );
 }
 
-// Main dashboard screen — loads the user's profile + weight history, shows key metrics,
-// lets them log a new weight entry, and offers quick nav to other sections of the app
 export default function DashboardHomeScreen({ navigation }) {
   const uid = auth.currentUser?.uid;
   const [profile, setProfile] = useState(null);
   const [weightLog, setWeightLog] = useState([]);
   const [loading, setLoading] = useState(true);
   const [newWeight, setNewWeight] = useState('');
-  // Separate loading flag for the log action so we don't freeze the whole screen
   const [logging, setLogging] = useState(false);
   const [metrics, setMetrics] = useState({ bmi: null, tdee: null });
 
-  // Kick off data load as soon as the screen mounts
   useEffect(() => {
     loadData();
   }, []);
 
-  // Fetches profile and weight log in parallel to keep things snappy,
-  // then derives BMI and TDEE from the profile data
   async function loadData() {
     try {
       const [p, log] = await Promise.all([getUserProfile(uid), getWeightLog(uid)]);
       setProfile(p);
       setWeightLog(log);
-      // Only calculate metrics if we have all the required fields — partial data would give garbage results
       if (p?.weight && p?.height && p?.age) {
         const bmi = calculateBMI(parseFloat(p.weight), parseFloat(p.height));
         const bmr = calculateBMR(parseFloat(p.weight), parseFloat(p.height), parseFloat(p.age), p.gender || 'male');
@@ -130,27 +119,21 @@ export default function DashboardHomeScreen({ navigation }) {
     }
   }
 
-  // Handles the weight logging flow — validates input, saves to both the log subcollection
-  // and the profile doc, then refreshes the local state so the UI updates immediately
   async function handleLogWeight() {
     if (!newWeight || isNaN(parseFloat(newWeight))) {
       Alert.alert('Invalid', 'Please enter a valid weight.');
       return;
     }
-    // Round to 1 decimal place before saving — keeps the data clean
     const kg = parseFloat(parseFloat(newWeight).toFixed(1));
     setLogging(true);
     try {
-      // Save to weight log subcollection
       await saveWeightLog(uid, kg);
-      // ✅ Sync weight to the profile doc so Profile screen stays up-to-date
       await saveUserProfile(uid, { weight: kg });
       setNewWeight('');
       const log = await getWeightLog(uid);
       setWeightLog(log);
-      // Update local profile state so stat card refreshes immediately
       setProfile(prev => prev ? { ...prev, weight: kg } : prev);
-      Alert.alert('✅ Logged', `Weight ${kg} kg saved and profile updated.`);
+      Alert.alert('Logged', `Weight ${kg} kg saved and profile updated.`);
     } catch (e) {
       Alert.alert('Error', 'Could not save weight.');
     } finally {
@@ -158,51 +141,62 @@ export default function DashboardHomeScreen({ navigation }) {
     }
   }
 
-  // Show a full-screen spinner while we wait for the initial data fetch
   if (loading) {
     return (
       <View style={styles.centered}>
-        <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-        <ActivityIndicator size="large" color="#00C897" />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+        <ActivityIndicator size="large" color={COLORS.accent} />
       </View>
     );
   }
 
-  // Prefer the most recent log entry over the profile weight — log is always more current
   const currentWeight = weightLog[0]?.weight ?? profile?.weight ?? '—';
+  const firstName = profile?.name?.split(' ')[0] || 'Athlete';
 
   return (
     <View style={{ flex: 1 }}>
-      {/* Full-screen dark gradient background — gives the app that sleek dark-mode feel */}
-      <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-      <StatusBar barStyle="light-content" />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.bgPrimary} />
 
       <ScrollView contentContainerStyle={styles.scroll}>
-        {/* Greeting */}
-        <View style={styles.greetingSection}>
-          <Text style={styles.greeting}>
-            {getGreeting()},{'\n'}
-            {/* Only show first name — full name in a greeting looks weird */}
-            <Text style={styles.name}>{profile?.name?.split(' ')[0] || 'there'} 👋</Text>
-          </Text>
-          <Text style={styles.greetingSub}>Here's your fitness overview for today</Text>
+        {/* Hero Greeting Header */}
+        <View style={styles.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.greeting}>{getGreeting()},</Text>
+            <Text style={styles.name}>{firstName}</Text>
+            <Text style={styles.greetingSub}>Your daily fitness &amp; nutrition overview</Text>
+          </View>
+          <TouchableOpacity
+            style={styles.avatarBtn}
+            onPress={() => navigation.navigate('Profile')}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Open Profile"
+          >
+            <Text style={styles.avatarText}>{firstName[0].toUpperCase()}</Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Quick stats — BMI, TDEE, and current weight at a glance */}
+        {/* Key Metric Cards */}
         <View style={styles.statsRow}>
-          <StatCard icon="⚖️" label="BMI" value={metrics.bmi || '—'} unit="" color="#00C897" />
-          <StatCard icon="🔥" label="TDEE" value={metrics.tdee || '—'} unit="kcal" color="#f97316" />
-          <StatCard icon="📏" label="Weight" value={currentWeight} unit="kg" color="#4ade80" />
+          <StatCard icon="speedometer-outline" label="BMI" value={metrics.bmi || '—'} unit="" color={COLORS.accent} />
+          <StatCard icon="flame-outline" label="TDEE" value={metrics.tdee || '—'} unit="kcal" color={COLORS.secondary} />
+          <StatCard icon="scale-outline" label="Weight" value={currentWeight} unit="kg" color={COLORS.info} />
         </View>
 
-        {/* Log weight */}
-        <View style={styles.logCard}>
-          <Text style={styles.logTitle}>📝 Log Today's Weight</Text>
+        {/* Log Weight Card */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={[styles.cardHeaderIcon, { backgroundColor: COLORS.accentBg }]}>
+              <Ionicons name="add-circle-outline" size={18} color={COLORS.accent} />
+            </View>
+            <Text style={styles.cardTitle}>Log Today&apos;s Weight</Text>
+          </View>
           <View style={styles.logRow}>
             <TextInput
               style={styles.logInput}
-              placeholder="e.g. 72.5"
-              placeholderTextColor="#555555"
+              placeholder="Weight in kg (e.g. 72.5)"
+              placeholderTextColor={COLORS.textDim}
               keyboardType="decimal-pad"
               value={newWeight}
               onChangeText={setNewWeight}
@@ -212,31 +206,30 @@ export default function DashboardHomeScreen({ navigation }) {
               onPress={handleLogWeight}
               disabled={logging}
               activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Log weight"
             >
-              {/* Gradient button adds a nice visual touch without being too flashy */}
-              <LinearGradient
-                colors={['#00C897', '#FF884B']}
-                style={styles.logBtnGradient}
-                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-              >
-                {/* Swap button text for a spinner while the save is in flight */}
+              <View style={[styles.logBtnGradient, { backgroundColor: COLORS.accentDark }]}>
                 {logging
                   ? <ActivityIndicator color="#fff" size="small" />
-                  : <Text style={styles.logBtnText}>Log</Text>
+                  : <Text style={styles.logBtnText}>Save</Text>
                 }
-              </LinearGradient>
+              </View>
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Weight history with bar chart */}
-        <View style={styles.historyCard}>
-          <Text style={styles.historyTitle}>📈 Weight Trend</Text>
+        {/* Weight Trend Chart Card */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={[styles.cardHeaderIcon, { backgroundColor: COLORS.secondaryBg }]}>
+              <Ionicons name="analytics-outline" size={18} color={COLORS.secondary} />
+            </View>
+            <Text style={styles.cardTitle}>Weight Trend</Text>
+          </View>
           {weightLog.length === 0 ? (
-            // First-time user nudge — friendly empty state instead of a blank card
-            <Text style={styles.noData}>No weight entries yet. Log your first one above!</Text>
+            <Text style={styles.noData}>No weight entries yet. Log your first one above.</Text>
           ) : weightLog.length === 1 ? (
-            // Only one entry — not enough for a chart, so just show the single row
             <View style={styles.historyRow}>
               <Text style={styles.historyDate}>
                 {weightLog[0].date?.toDate
@@ -244,31 +237,35 @@ export default function DashboardHomeScreen({ navigation }) {
                   : new Date().toLocaleDateString()}
               </Text>
               <Text style={styles.historyWeight}>{weightLog[0].weight} kg</Text>
-              <View style={styles.latestBadge}><Text style={styles.latestText}>Latest</Text></View>
+              <View style={styles.latestBadge}><Text style={styles.latestText}>LATEST</Text></View>
             </View>
           ) : (
-            // Two or more entries — render the full bar chart
             <WeightBarChart data={weightLog} />
           )}
         </View>
 
-        {/* Quick action cards — these are the main navigation shortcuts on the dashboard */}
-        <Text style={styles.quickActionsTitle}>Quick Actions</Text>
-        <View style={styles.quickActions}>
+        {/* Quick Actions Grid */}
+        <Text style={styles.sectionTitle}>QUICK ACTIONS</Text>
+        <View style={styles.quickGrid}>
           {[
-            { icon: '📊', label: 'Health\nMetrics', screen: 'HealthMetrics', color: '#00C897' },
-            { icon: '🥗', label: 'Diet\nPlan', screen: 'Diet', color: '#4ade80' },
-            { icon: '💪', label: 'Workout', screen: 'Workout', color: '#f97316' },
-            { icon: '🤖', label: 'AI\nCoach', screen: 'AI Coach', color: '#06b6d4' },
-          ].map(({ icon, label, screen, color }) => (
+            { icon: 'stats-chart-outline', label: 'Health Metrics', sub: 'BMI, BMR & AI', screen: 'Health', color: COLORS.accent },
+            { icon: 'restaurant-outline',  label: 'Diet Plan',      sub: 'Weekly meals',  screen: 'Diet', color: COLORS.success },
+            { icon: 'barbell-outline',     label: 'Workout',        sub: 'Routines & AI', screen: 'Workout', color: COLORS.secondary },
+            { icon: 'sparkles-outline',    label: 'AI Coach',       sub: 'Ask Zenith',    screen: 'AI Coach', color: COLORS.info },
+          ].map(({ icon, label, sub, screen, color }) => (
             <TouchableOpacity
               key={screen}
-              style={[styles.quickCard, { borderColor: color + '44' }]}
+              style={styles.quickCard}
               onPress={() => navigation.navigate(screen)}
               activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={label}
             >
-              <Text style={styles.quickIcon}>{icon}</Text>
+              <View style={[styles.quickIconBox, { backgroundColor: color + '20' }]}>
+                <Ionicons name={icon} size={22} color={color} />
+              </View>
               <Text style={styles.quickLabel}>{label}</Text>
+              <Text style={styles.quickSub}>{sub}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -279,58 +276,87 @@ export default function DashboardHomeScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  scroll: { padding: 20, paddingTop: 56, paddingBottom: 60, gap: 16 },
-  greetingSection: { marginBottom: 4 },
-  greeting: { fontSize: 22, color: '#9E9E9E', fontWeight: '500' },
-  name: { fontSize: 28, fontWeight: '800', color: '#fff' },
-  greetingSub: { color: '#555555', fontSize: 13, marginTop: 4 },
+  scroll: { padding: 20, paddingTop: SAFE_TOP, paddingBottom: 40, gap: 16 },
+
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  greeting: { fontSize: 15, color: COLORS.textMuted, fontWeight: '600' },
+  name: { fontSize: 28, fontWeight: '900', color: COLORS.textPrimary, marginTop: 2 },
+  greetingSub: { color: COLORS.textDim, fontSize: 13, marginTop: 4 },
+  avatarBtn: {
+    width: 48, height: 48, borderRadius: 24,
+    backgroundColor: COLORS.accentBg,
+    borderWidth: 1.5, borderColor: COLORS.accent,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  avatarText: { color: COLORS.accent, fontSize: 18, fontWeight: '900' },
+
   statsRow: { flexDirection: 'row', gap: 10 },
   statCard: {
-    flex: 1, backgroundColor: '#1E1E1E', borderRadius: 16, padding: 14,
-    alignItems: 'center', gap: 4, borderWidth: 1,
+    flex: 1, backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg,
+    paddingVertical: 14, paddingHorizontal: 10, alignItems: 'center',
+    gap: 6, borderWidth: 1,
   },
-  statIcon: { fontSize: 22 },
-  statValue: { fontSize: 22, fontWeight: '800' },
-  statUnit: { fontSize: 11, color: '#666666' },
-  statLabel: { fontSize: 11, color: '#666666', fontWeight: '600' },
-  logCard: { backgroundColor: '#1E1E1E', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#2C2C2C' },
-  logTitle: { color: '#fff', fontSize: 15, fontWeight: '700', marginBottom: 12 },
+  statIconBox: {
+    width: 34, height: 34, borderRadius: RADIUS.sm,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  statValue: { fontSize: 20, fontWeight: '900' },
+  statLabel: { fontSize: 11, color: COLORS.textMuted, fontWeight: '600', textAlign: 'center' },
+
+  card: {
+    backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg,
+    padding: 16, borderWidth: 1, borderColor: COLORS.border, gap: 12,
+  },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardHeaderIcon: {
+    width: 32, height: 32, borderRadius: RADIUS.sm,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  cardTitle: { color: COLORS.textPrimary, fontSize: 15, fontWeight: '800' },
+
   logRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   logInput: {
-    flex: 1, backgroundColor: '#121212', color: '#fff', borderRadius: 10,
-    paddingHorizontal: 14, paddingVertical: 12, fontSize: 15,
-    borderWidth: 1, borderColor: '#2C2C2C',
+    flex: 1, backgroundColor: COLORS.bgInner, color: COLORS.textPrimary,
+    borderRadius: RADIUS.sm, paddingHorizontal: 12, height: 40, fontSize: 14,
+    borderWidth: 1, borderColor: COLORS.border,
   },
-  logBtn: { borderRadius: 10, overflow: 'hidden' },
-  logBtnGradient: { paddingHorizontal: 20, paddingVertical: 13, alignItems: 'center' },
-  logBtnText: { color: '#fff', fontWeight: '700', fontSize: 14 },
-  historyCard: { backgroundColor: '#1E1E1E', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#2C2C2C', gap: 10 },
-  historyTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  noData: { color: '#555555', fontSize: 13, textAlign: 'center', paddingVertical: 8 },
-  historyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  historyDate: { color: '#666666', fontSize: 13 },
-  historyWeight: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  latestBadge: { backgroundColor: '#003d2e', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  latestText: { color: '#33d4ab', fontSize: 10, fontWeight: '700' },
+  logBtn: { borderRadius: RADIUS.sm, overflow: 'hidden' },
+  logBtnGradient: { paddingHorizontal: 18, height: 40, alignItems: 'center', justifyContent: 'center' },
+  logBtnText: { color: '#fff', fontWeight: '800', fontSize: 14 },
 
-  // Bar chart
-  chartYRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  chartYLabel: { color: '#555555', fontSize: 10 },
-  chartBars: { flexDirection: 'row', alignItems: 'flex-end', height: 100, gap: 4 },
-  chartBarCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  chartBarVal: { fontSize: 9, fontWeight: '700', marginBottom: 3 },
-  chartBarTrack: { width: '100%', alignItems: 'center', justifyContent: 'flex-end' },
-  chartBar: { width: '80%', borderRadius: 4, borderTopLeftRadius: 5, borderTopRightRadius: 5 },
-  chartBarLatest: { shadowColor: '#00C897', shadowOpacity: 0.6, shadowRadius: 6, elevation: 4 },
-  chartBarDate: { color: '#555555', fontSize: 8, marginTop: 4 },
-  chartTrend: { marginTop: 10, alignItems: 'center' },
-  chartTrendText: { fontSize: 12, fontWeight: '700' },
-  quickActionsTitle: { color: '#9E9E9E', fontSize: 13, fontWeight: '600' },
-  quickActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  quickCard: {
-    width: '47%', backgroundColor: '#1E1E1E', borderRadius: 16,
-    padding: 16, alignItems: 'center', gap: 8, borderWidth: 1,
+  noData: { color: COLORS.textMuted, fontSize: 13, textAlign: 'center', paddingVertical: 10 },
+  historyRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    backgroundColor: COLORS.bgInner, borderRadius: RADIUS.sm, padding: 12,
   },
-  quickIcon: { fontSize: 28 },
-  quickLabel: { color: '#9E9E9E', fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  historyDate: { color: COLORS.textMuted, fontSize: 13 },
+  historyWeight: { color: COLORS.textPrimary, fontWeight: '800', fontSize: 16 },
+  latestBadge: { backgroundColor: COLORS.accentBg, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  latestText: { color: COLORS.accent, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+
+  chartBars: { flexDirection: 'row', alignItems: 'flex-end', height: 108, gap: 6, paddingTop: 8 },
+  chartBarCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
+  chartBarVal: { fontSize: 10, fontWeight: '700', marginBottom: 4 },
+  chartBarTrack: { width: '100%', alignItems: 'center', justifyContent: 'flex-end' },
+  chartBar: { width: '74%', borderRadius: 6 },
+  chartBarLatest: { shadowColor: COLORS.accent, shadowOpacity: 0.5, shadowRadius: 6, elevation: 4 },
+  chartBarDate: { color: COLORS.textDim, fontSize: 9, marginTop: 6, fontWeight: '600' },
+  chartTrend: {
+    marginTop: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: RADIUS.sm, borderWidth: 1,
+  },
+  chartTrendText: { fontSize: 12, fontWeight: '700' },
+
+  sectionTitle: { color: COLORS.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 1, marginTop: 4 },
+  quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  quickCard: {
+    width: '48%', backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg,
+    padding: 16, gap: 6, borderWidth: 1, borderColor: COLORS.border,
+  },
+  quickIconBox: {
+    width: 42, height: 42, borderRadius: RADIUS.md,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 4,
+  },
+  quickLabel: { color: COLORS.textPrimary, fontSize: 14, fontWeight: '800' },
+  quickSub: { color: COLORS.textMuted, fontSize: 12 },
 });
