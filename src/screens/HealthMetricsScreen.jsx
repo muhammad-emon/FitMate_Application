@@ -3,30 +3,25 @@ import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, StatusBar, ActivityIndicator,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { auth } from '../config/firebase';
 import { getUserProfile, getDietPlan, saveDietPlan } from '../services/firestoreService';
 import { analyzeHealthMetrics } from '../services/api';
-import {
-  calculateAllMetrics, getBMICategory,
-} from '../utils/metricsCalculator';
+import { calculateAllMetrics } from '../utils/metricsCalculator';
+import { COLORS, RADIUS, SAFE_TOP } from '../theme/colors';
 
-// Map each BMI category to a color so the UI can visually signal how the user is doing
 const BMI_COLORS = {
-  Underweight: '#60a5fa',
-  Normal:      '#4ade80',
-  Overweight:  '#facc15',
-  Obese:       '#f87171',
+  Underweight: COLORS.info,
+  Normal:      COLORS.success,
+  Overweight:  COLORS.warning,
+  Obese:       COLORS.error,
 };
 
-// ─── Reusable card for a single metric value ──────────────────────────────
 function MetricCard({ icon, label, value, unit, color, description }) {
   return (
-    // Appending '44' to the color gives a semi-transparent border that matches the accent
-    <View style={[styles.card, { borderColor: color + '44' }]}>
-      {/* Icon background — '22' hex alpha ≈ 13% opacity */}
-      <View style={[styles.cardIcon, { backgroundColor: color + '22' }]}>
-        <Text style={styles.cardIconText}>{icon}</Text>
+    <View style={[styles.card, { borderColor: color + '38' }]}>
+      <View style={[styles.cardIcon, { backgroundColor: color + '1E' }]}>
+        <Ionicons name={icon} size={22} color={color} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.cardLabel}>{label}</Text>
@@ -39,15 +34,17 @@ function MetricCard({ icon, label, value, unit, color, description }) {
   );
 }
 
-// ─── Three-column row for showing a range (min / ideal / max) ─────────────
 function RangeRow({ label, min, ideal, max, unit, color }) {
   return (
-    <View style={[styles.rangeCard, { borderColor: color + '44' }]}>
-      <Text style={[styles.rangeLabel, { color }]}>{label}</Text>
+    <View style={[styles.rangeCard, { borderColor: color + '38' }]}>
+      <View style={styles.rangeHeader}>
+        <Ionicons name="body-outline" size={16} color={color} />
+        <Text style={[styles.rangeLabel, { color }]}>{label}</Text>
+      </View>
       <View style={styles.rangeRow}>
         <View style={styles.rangeCol}>
           <Text style={styles.rangeCaption}>Min</Text>
-          <Text style={[styles.rangeVal, { color: color + 'aa' }]}>{min}</Text>
+          <Text style={[styles.rangeVal, { color: COLORS.textSecondary }]}>{min}</Text>
           <Text style={styles.rangeUnit}>{unit}</Text>
         </View>
         <View style={[styles.rangeCol, styles.rangeColIdeal]}>
@@ -57,7 +54,7 @@ function RangeRow({ label, min, ideal, max, unit, color }) {
         </View>
         <View style={styles.rangeCol}>
           <Text style={styles.rangeCaption}>Max</Text>
-          <Text style={[styles.rangeVal, { color: color + 'aa' }]}>{max}</Text>
+          <Text style={[styles.rangeVal, { color: COLORS.textSecondary }]}>{max}</Text>
           <Text style={styles.rangeUnit}>{unit}</Text>
         </View>
       </View>
@@ -65,7 +62,6 @@ function RangeRow({ label, min, ideal, max, unit, color }) {
   );
 }
 
-// ─── Macro bar — shows protein / carbs / fat in a horizontal split bar ────
 function MacroBar({ macros, calorieTarget }) {
   if (!macros) return null;
   const total = macros.protein * 4 + macros.carbs * 4 + macros.fat * 9;
@@ -75,34 +71,34 @@ function MacroBar({ macros, calorieTarget }) {
 
   return (
     <View style={styles.macroCard}>
-      <Text style={styles.macroTitle}>Daily Macro Split</Text>
-      <Text style={styles.macroSub}>{calorieTarget} kcal target</Text>
-
-      {/* Visual bar */}
-      <View style={styles.macroBarTrack}>
-        <View style={[styles.macroBarSeg, { flex: pPct, backgroundColor: '#f97316' }]} />
-        <View style={[styles.macroBarSeg, { flex: cPct, backgroundColor: '#3b82f6' }]} />
-        <View style={[styles.macroBarSeg, { flex: fPct, backgroundColor: '#a855f7' }]} />
+      <View style={styles.macroHeaderRow}>
+        <Text style={styles.macroTitle}>Daily Macro Split</Text>
+        <Text style={styles.macroSub}>{calorieTarget} kcal</Text>
       </View>
 
-      {/* Legend */}
+      <View style={styles.macroBarTrack}>
+        <View style={[styles.macroBarSeg, { flex: pPct, backgroundColor: COLORS.secondary }]} />
+        <View style={[styles.macroBarSeg, { flex: cPct, backgroundColor: COLORS.info }]} />
+        <View style={[styles.macroBarSeg, { flex: fPct, backgroundColor: COLORS.purple }]} />
+      </View>
+
       <View style={styles.macroLegend}>
         <View style={styles.macroItem}>
-          <View style={[styles.macroDot, { backgroundColor: '#f97316' }]} />
+          <View style={[styles.macroDot, { backgroundColor: COLORS.secondary }]} />
           <View>
             <Text style={styles.macroGrams}>{macros.protein}g</Text>
             <Text style={styles.macroName}>Protein</Text>
           </View>
         </View>
         <View style={styles.macroItem}>
-          <View style={[styles.macroDot, { backgroundColor: '#3b82f6' }]} />
+          <View style={[styles.macroDot, { backgroundColor: COLORS.info }]} />
           <View>
             <Text style={styles.macroGrams}>{macros.carbs}g</Text>
             <Text style={styles.macroName}>Carbs</Text>
           </View>
         </View>
         <View style={styles.macroItem}>
-          <View style={[styles.macroDot, { backgroundColor: '#a855f7' }]} />
+          <View style={[styles.macroDot, { backgroundColor: COLORS.purple }]} />
           <View>
             <Text style={styles.macroGrams}>{macros.fat}g</Text>
             <Text style={styles.macroName}>Fat</Text>
@@ -116,30 +112,24 @@ function MacroBar({ macros, calorieTarget }) {
 export default function HealthMetricsScreen({ navigation }) {
   const uid = auth.currentUser?.uid;
 
-  // Core metric values and the BMI category string (e.g. "Normal", "Overweight")
   const [metrics,    setMetrics]    = useState(null);
   const [category,   setCategory]   = useState('');
   const [profile,    setProfile]    = useState(null);
   const [loading,    setLoading]    = useState(true);
   const [noProfile,  setNoProfile]  = useState(false);
-  // AI Analytics state — kept separate so the main metric load stays fast
   const [analysis,   setAnalysis]   = useState(null);
   const [analysing,  setAnalysing]  = useState(false);
   const [analyseErr, setAnalyseErr] = useState('');
 
   useEffect(() => { calcMetrics(); }, []);
 
-  // Always calculates fresh from profile — also caches to Firestore for api.js / dietPlan
   async function calcMetrics() {
     try {
       const dietDoc = await getDietPlan(uid);
-
-      // ── Load profile ────────────────────────────────────────────────────
       const p = await getUserProfile(uid);
       if (!p?.weight || !p?.height || !p?.age) { setNoProfile(true); return; }
       setProfile(p);
 
-      // ── Run all calculations ────────────────────────────────────────────
       const result = calculateAllMetrics(
         parseFloat(p.weight),
         parseFloat(p.height),
@@ -152,7 +142,6 @@ export default function HealthMetricsScreen({ navigation }) {
       setMetrics(result);
       setCategory(result.category);
 
-      // ── Persist to Firestore (used by api.js for diet plan prompts) ─────
       await saveDietPlan(uid, {
         ...(dietDoc || {}),
         metrics: {
@@ -170,146 +159,134 @@ export default function HealthMetricsScreen({ navigation }) {
     }
   }
 
-  // ── Loading ─────────────────────────────────────────────────────────────
   if (loading) {
     return (
       <View style={styles.centered}>
-        <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-        <ActivityIndicator size="large" color="#00C897" />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+        <ActivityIndicator size="large" color={COLORS.accent} />
         <Text style={styles.loadingText}>Calculating your metrics...</Text>
       </View>
     );
   }
 
-  // ── Incomplete profile guard ─────────────────────────────────────────────
   if (noProfile) {
     return (
       <View style={styles.centered}>
-        <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-        <Text style={styles.noProfileIcon}>📋</Text>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+        <View style={styles.emptyIconBox}>
+          <Ionicons name="clipboard-outline" size={40} color={COLORS.secondary} />
+        </View>
         <Text style={styles.noProfileTitle}>Profile Incomplete</Text>
         <Text style={styles.noProfileMsg}>
           Please fill in your height, weight, age, and gender in your profile first.
         </Text>
-        <TouchableOpacity style={styles.updateBtn} onPress={() => navigation.navigate('Profile')}>
-          <LinearGradient colors={['#00C897', '#FF884B']} style={styles.updateBtnGradient}
-            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+        <TouchableOpacity style={[styles.updateBtn, { width: '100%' }]} onPress={() => navigation.navigate('Profile')}>
+          <View style={[styles.updateBtnGradient, { backgroundColor: COLORS.accentDark }]}>
             <Text style={styles.updateBtnText}>Update Profile</Text>
-          </LinearGradient>
+          </View>
         </TouchableOpacity>
       </View>
     );
   }
 
-  const bmiColor = BMI_COLORS[category] || '#00C897';
-  const deficit  = metrics.deficit;  // positive = cut, negative = surplus
+  const bmiColor = BMI_COLORS[category] || COLORS.accent;
+  const deficit  = metrics.deficit;
   const isGain   = deficit < 0;
+  const targetColor = isGain ? COLORS.purple : deficit === 0 ? COLORS.accent : COLORS.error;
 
   return (
     <View style={{ flex: 1 }}>
-      <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-      <StatusBar barStyle="light-content" />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.bgPrimary} />
 
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.pageTitle}>Health Metrics</Text>
-        <Text style={styles.pageSubtitle}>Calculated from your profile data</Text>
+        <Text style={styles.pageSubtitle}>Calculated live from your profile data</Text>
 
-        {/* ── BMI Banner ────────────────────────────────────────────────── */}
-        <View style={[styles.bmiBanner, { borderColor: bmiColor + '66' }]}>
-          <LinearGradient
-            colors={[bmiColor + '22', bmiColor + '11']}
-            style={styles.bmiBannerGradient}
-          >
+        {/* BMI Hero Banner */}
+        <View style={[styles.bmiBanner, { borderColor: bmiColor + '55' }]}>
+          <View style={[styles.bmiBannerGradient, { backgroundColor: COLORS.bgSecondary }]}>
             <Text style={styles.bmiTitle}>Body Mass Index (BMI)</Text>
             <Text style={[styles.bmiValue, { color: bmiColor }]}>
               {metrics.bmi.toFixed(1)}
             </Text>
-            <View style={[styles.categoryBadge, { backgroundColor: bmiColor + '33', borderColor: bmiColor + '66' }]}>
+            <View style={[styles.categoryBadge, { backgroundColor: bmiColor + '28', borderColor: bmiColor + '66' }]}>
               <Text style={[styles.categoryText, { color: bmiColor }]}>{category}</Text>
             </View>
-            {/* Formula note */}
             <Text style={styles.formulaNote}>weight (kg) ÷ height (m)²</Text>
-          </LinearGradient>
+          </View>
         </View>
 
-        {/* ── Section: Energy Metabolism ────────────────────────────────── */}
-        <Text style={styles.sectionHeader}>Energy Metabolism</Text>
+        {/* Energy Metabolism */}
+        <Text style={styles.sectionHeader}>ENERGY METABOLISM</Text>
 
         <MetricCard
-          icon="🔥"
+          icon="flame-outline"
           label="Basal Metabolic Rate (BMR)"
           value={Math.round(metrics.bmr)}
           unit="kcal/day"
-          color="#f97316"
+          color={COLORS.secondary}
           description="Mifflin-St Jeor: calories burned at complete rest"
         />
         <MetricCard
-          icon="⚡"
+          icon="flash-outline"
           label="Total Daily Energy Expenditure (TDEE)"
           value={Math.round(metrics.tdee)}
           unit="kcal/day"
-          color="#00C897"
+          color={COLORS.accent}
           description="BMR × activity multiplier — your true daily burn"
         />
+        <MetricCard
+          icon={isGain ? 'trending-up' : deficit === 0 ? 'swap-horizontal' : 'trending-down'}
+          label="Daily Calorie Target"
+          value={metrics.calorieTarget}
+          unit="kcal/day"
+          color={targetColor}
+          description={
+            isGain
+              ? `+${Math.abs(deficit)} kcal surplus — optimised for muscle gain`
+              : deficit === 0
+                ? 'Maintenance calories — no surplus or deficit'
+                : `-${deficit} kcal deficit — optimised for fat loss`
+          }
+        />
 
-        {/* Calorie target card */}
-        <View style={[styles.targetCard, { borderColor: isGain ? '#a855f744' : '#ef444444' }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.cardLabel}>Daily Calorie Target</Text>
-            <Text style={[styles.cardValue, { color: isGain ? '#a855f7' : '#ef4444' }]}>
-              {metrics.calorieTarget} <Text style={styles.cardUnit}>kcal/day</Text>
-            </Text>
-            <Text style={styles.cardDesc}>
-              {isGain
-                ? `+${Math.abs(deficit)} kcal surplus — optimised for muscle gain`
-                : deficit === 0
-                  ? 'Maintenance calories — no surplus or deficit'
-                  : `-${deficit} kcal deficit — optimised for fat loss`}
-            </Text>
-          </View>
-          <View style={[styles.cardIcon, { backgroundColor: isGain ? '#a855f722' : '#ef444422' }]}>
-            <Text style={styles.cardIconText}>{isGain ? '📈' : deficit === 0 ? '⚖️' : '📉'}</Text>
-          </View>
-        </View>
-
-        {/* ── Section: Body Composition ─────────────────────────────────── */}
-        <Text style={styles.sectionHeader}>Body Composition</Text>
+        {/* Body Composition */}
+        <Text style={styles.sectionHeader}>BODY COMPOSITION</Text>
 
         <MetricCard
-          icon="💧"
+          icon="water-outline"
           label="Body Fat Percentage (BFP)"
           value={metrics.bfp.toFixed(1)}
           unit="%"
-          color="#06b6d4"
+          color={COLORS.info}
           description="Deurenberg: (1.2 × BMI) + (0.23 × age) − (10.8 × sex) − 5.4"
         />
 
-        {/* Ideal weight range */}
         <RangeRow
           label="Ideal Body Weight (Devine)"
           min={metrics.idealWeight.min}
           ideal={metrics.idealWeight.ideal}
           max={metrics.idealWeight.max}
           unit="kg"
-          color="#f59e0b"
+          color={COLORS.warning}
         />
 
-        {/* ── Section: Daily Targets ────────────────────────────────────── */}
-        <Text style={styles.sectionHeader}>Daily Targets</Text>
+        {/* Daily Targets */}
+        <Text style={styles.sectionHeader}>DAILY TARGETS</Text>
 
         <MetricCard
-          icon="🚰"
+          icon="beaker-outline"
           label="Daily Water Intake"
           value={metrics.waterLiters}
           unit="L / day"
-          color="#38bdf8"
+          color={COLORS.info}
           description="35 ml/kg × activity boost — stays hydrated at your burn rate"
         />
 
-        {/* Macro split bar */}
         <MacroBar macros={metrics.macros} calorieTarget={metrics.calorieTarget} />
 
-        {/* ── Formula reference card ────────────────────────────────────── */}
+        {/* Formula reference */}
         <View style={styles.infoNote}>
           <Text style={styles.infoTitle}>Formulas Used</Text>
           <Text style={styles.infoText}>
@@ -323,11 +300,16 @@ export default function HealthMetricsScreen({ navigation }) {
           </Text>
         </View>
 
-        {/* ── AI Analytics Section ─────────────────────────────────────── */}
+        {/* AI Analytics Section */}
         <View style={styles.analyticsCard}>
           <View style={styles.analyticsHeader}>
-            <Text style={styles.analyticsTitle}>🤖 AI Health Analysis</Text>
-            <Text style={styles.analyticsSubtitle}>Powered by OpenAI</Text>
+            <View style={styles.analyticsIconBox}>
+              <Ionicons name="sparkles" size={18} color={COLORS.accent} />
+            </View>
+            <View>
+              <Text style={styles.analyticsTitle}>AI Health Analysis</Text>
+              <Text style={styles.analyticsSubtitle}>Powered by OpenAI</Text>
+            </View>
           </View>
 
           {!analysis && !analysing && (
@@ -347,19 +329,16 @@ export default function HealthMetricsScreen({ navigation }) {
               }}
               activeOpacity={0.85}
             >
-              <LinearGradient
-                colors={['#00C897', '#FF884B']}
-                style={styles.analyseBtnGradient}
-                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-              >
-                <Text style={styles.analyseBtnText}>✨ Analyse My Health</Text>
-              </LinearGradient>
+              <View style={[styles.analyseBtnGradient, { backgroundColor: COLORS.accentDark }]}>
+                <Ionicons name="sparkles-outline" size={18} color="#fff" />
+                <Text style={styles.analyseBtnText}>Analyse My Health</Text>
+              </View>
             </TouchableOpacity>
           )}
 
           {analysing && (
             <View style={styles.analysingBox}>
-              <ActivityIndicator color="#00C897" size="small" />
+              <ActivityIndicator color={COLORS.accent} size="small" />
               <Text style={styles.analysingText}>Zenith is analysing your metrics…</Text>
             </View>
           )}
@@ -370,7 +349,6 @@ export default function HealthMetricsScreen({ navigation }) {
 
           {analysis && (
             <View style={{ gap: 14 }}>
-              {/* Health Score */}
               <View style={styles.scoreRow}>
                 <View style={styles.scoreCircle}>
                   <Text style={styles.scoreNumber}>{analysis.overallScore}</Text>
@@ -382,15 +360,14 @@ export default function HealthMetricsScreen({ navigation }) {
                 </View>
               </View>
 
-              {/* Per-metric insights */}
-              <Text style={styles.analyticsSection}>Metric Insights</Text>
+              <Text style={styles.analyticsSection}>METRIC INSIGHTS</Text>
               {analysis.insights?.map((ins, i) => {
-                const statusColor = ins.status === 'Good' ? '#00C897' : ins.status === 'Warning' ? '#FF884B' : '#ef4444';
+                const statusColor = ins.status === 'Good' ? COLORS.accent : ins.status === 'Warning' ? COLORS.secondary : COLORS.error;
                 return (
                   <View key={i} style={styles.insightRow}>
-                    <Text style={styles.insightIcon}>{ins.icon}</Text>
+                    <View style={[styles.insightDot, { backgroundColor: statusColor }]} />
                     <View style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                         <Text style={styles.insightMetric}>{ins.metric}</Text>
                         <View style={[styles.statusBadge, { backgroundColor: statusColor + '22', borderColor: statusColor }]}>
                           <Text style={[styles.statusText, { color: statusColor }]}>{ins.status}</Text>
@@ -402,8 +379,7 @@ export default function HealthMetricsScreen({ navigation }) {
                 );
               })}
 
-              {/* Recommendations */}
-              <Text style={styles.analyticsSection}>Recommendations</Text>
+              <Text style={styles.analyticsSection}>RECOMMENDATIONS</Text>
               {analysis.recommendations?.map((rec, i) => (
                 <View key={i} style={styles.recRow}>
                   <Text style={styles.recBullet}>{i + 1}</Text>
@@ -411,25 +387,26 @@ export default function HealthMetricsScreen({ navigation }) {
                 </View>
               ))}
 
-              {/* Goal advice */}
               <View style={styles.goalAdviceCard}>
-                <Text style={styles.goalAdviceLabel}>🎯 Goal Advice</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <Ionicons name="flag-outline" size={14} color={COLORS.accent} />
+                  <Text style={styles.goalAdviceLabel}>Goal Advice</Text>
+                </View>
                 <Text style={styles.goalAdviceText}>{analysis.goalAdvice}</Text>
               </View>
 
               <TouchableOpacity onPress={() => setAnalysis(null)} style={styles.reAnalyseBtn}>
-                <Text style={styles.reAnalyseBtnText}>🔄 Re-analyse</Text>
+                <Ionicons name="refresh-outline" size={15} color={COLORS.textMuted} />
+                <Text style={styles.reAnalyseBtnText}>Re-analyse</Text>
               </TouchableOpacity>
             </View>
           )}
         </View>
 
-        {/* Bottom CTA */}
-        <TouchableOpacity style={styles.updateBtn} onPress={() => navigation.navigate('Profile')}>
-          <LinearGradient colors={['#00C897', '#FF884B']} style={styles.updateBtnGradient}
-            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+        <TouchableOpacity style={styles.updateBtn} onPress={() => navigation.navigate('Profile')} activeOpacity={0.85}>
+          <View style={[styles.updateBtnGradient, { backgroundColor: COLORS.accentDark }]}>
             <Text style={styles.updateBtnText}>Update Profile to Recalculate</Text>
-          </LinearGradient>
+          </View>
         </TouchableOpacity>
       </ScrollView>
     </View>
@@ -437,118 +414,124 @@ export default function HealthMetricsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  centered:        { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32, gap: 16 },
-  loadingText:     { color: '#666666', fontSize: 13, marginTop: 8 },
-  scroll:          { padding: 20, paddingTop: 56, paddingBottom: 60, gap: 14 },
-  pageTitle:       { fontSize: 24, fontWeight: '800', color: '#fff' },
-  pageSubtitle:    { color: '#666666', fontSize: 13 },
+  centered:        { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32, gap: 14 },
+  loadingText:     { color: COLORS.textMuted, fontSize: 13 },
+  scroll:          { padding: 20, paddingTop: SAFE_TOP, paddingBottom: 48, gap: 14 },
+  pageTitle:       { fontSize: 26, fontWeight: '900', color: COLORS.textPrimary },
+  pageSubtitle:    { color: COLORS.textMuted, fontSize: 13, marginTop: -8 },
 
-  sectionHeader:   { color: '#9E9E9E', fontSize: 12, fontWeight: '700', letterSpacing: 1, marginTop: 4 },
+  sectionHeader:   { color: COLORS.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 1, marginTop: 6 },
 
-  // BMI banner
-  bmiBanner:          { borderRadius: 20, overflow: 'hidden', borderWidth: 1 },
-  bmiBannerGradient:  { padding: 24, alignItems: 'center', gap: 8 },
-  bmiTitle:           { color: '#9E9E9E', fontSize: 14, fontWeight: '600' },
-  bmiValue:           { fontSize: 56, fontWeight: '800' },
-  categoryBadge:      { paddingHorizontal: 16, paddingVertical: 6, borderRadius: 20, borderWidth: 1 },
-  categoryText:       { fontSize: 14, fontWeight: '700' },
-  formulaNote:        { color: '#555555', fontSize: 11, marginTop: 4 },
+  bmiBanner:         { borderRadius: RADIUS.xl, overflow: 'hidden', borderWidth: 1 },
+  bmiBannerGradient: { padding: 24, alignItems: 'center', gap: 8 },
+  bmiTitle:          { color: COLORS.textSecondary, fontSize: 13, fontWeight: '700' },
+  bmiValue:          { fontSize: 54, fontWeight: '900' },
+  categoryBadge:     { paddingHorizontal: 16, paddingVertical: 6, borderRadius: RADIUS.full, borderWidth: 1 },
+  categoryText:      { fontSize: 13, fontWeight: '800' },
+  formulaNote:       { color: COLORS.textMuted, fontSize: 11, marginTop: 2 },
 
-  // Metric card
   card: {
-    flexDirection: 'row', alignItems: 'center', gap: 16,
-    backgroundColor: '#1E1E1E', borderRadius: 16, padding: 16, borderWidth: 1,
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg, padding: 16, borderWidth: 1,
   },
-  cardIcon:  { width: 52, height: 52, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  cardIconText: { fontSize: 24 },
-  cardLabel: { color: '#9E9E9E', fontSize: 12, fontWeight: '600', marginBottom: 4 },
-  cardValue: { fontSize: 22, fontWeight: '800' },
-  cardUnit:  { fontSize: 13, fontWeight: '400', color: '#666666' },
-  cardDesc:  { color: '#555555', fontSize: 12, marginTop: 4 },
+  cardIcon:  { width: 48, height: 48, borderRadius: RADIUS.md, justifyContent: 'center', alignItems: 'center' },
+  cardLabel: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '700', marginBottom: 2 },
+  cardValue: { fontSize: 22, fontWeight: '900' },
+  cardUnit:  { fontSize: 13, fontWeight: '500', color: COLORS.textMuted },
+  cardDesc:  { color: COLORS.textMuted, fontSize: 12, marginTop: 4, lineHeight: 17 },
 
-  // Calorie target card (reversed layout — icon on right)
-  targetCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 16,
-    backgroundColor: '#1E1E1E', borderRadius: 16, padding: 16, borderWidth: 1,
-  },
+  rangeCard:     { backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg, padding: 16, borderWidth: 1, gap: 12 },
+  rangeHeader:   { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rangeLabel:    { fontSize: 13, fontWeight: '800' },
+  rangeRow:      { flexDirection: 'row' },
+  rangeCol:      { flex: 1, alignItems: 'center', gap: 2 },
+  rangeColIdeal: { borderLeftWidth: 1, borderRightWidth: 1, borderColor: COLORS.border },
+  rangeCaption:  { color: COLORS.textMuted, fontSize: 11, fontWeight: '700' },
+  rangeVal:      { fontSize: 18, fontWeight: '800' },
+  rangeValIdeal: { fontSize: 22, fontWeight: '900' },
+  rangeUnit:     { color: COLORS.textDim, fontSize: 11 },
 
-  // Range card (ideal weight)
-  rangeCard:      { backgroundColor: '#1E1E1E', borderRadius: 16, padding: 16, borderWidth: 1, gap: 10 },
-  rangeLabel:     { fontSize: 12, fontWeight: '700' },
-  rangeRow:       { flexDirection: 'row' },
-  rangeCol:       { flex: 1, alignItems: 'center', gap: 2 },
-  rangeColIdeal:  { borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#2C2C2C' },
-  rangeCaption:   { color: '#555555', fontSize: 11, fontWeight: '600' },
-  rangeVal:       { fontSize: 18, fontWeight: '700' },
-  rangeValIdeal:  { fontSize: 22, fontWeight: '800' },
-  rangeUnit:      { color: '#555555', fontSize: 11 },
-
-  // Macro bar
-  macroCard:      { backgroundColor: '#1E1E1E', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#2C2C2C', gap: 12 },
-  macroTitle:     { color: '#fff', fontSize: 14, fontWeight: '700' },
-  macroSub:       { color: '#555555', fontSize: 12, marginTop: -6 },
-  macroBarTrack:  { flexDirection: 'row', height: 10, borderRadius: 6, overflow: 'hidden', backgroundColor: '#121212' },
+  macroCard:      { backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg, padding: 16, borderWidth: 1, borderColor: COLORS.border, gap: 12 },
+  macroHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  macroTitle:     { color: COLORS.textPrimary, fontSize: 14, fontWeight: '800' },
+  macroSub:       { color: COLORS.accent, fontSize: 13, fontWeight: '700' },
+  macroBarTrack:  { flexDirection: 'row', height: 10, borderRadius: 6, overflow: 'hidden', backgroundColor: COLORS.bgInner },
   macroBarSeg:    { height: 10 },
   macroLegend:    { flexDirection: 'row', justifyContent: 'space-around' },
   macroItem:      { flexDirection: 'row', alignItems: 'center', gap: 8 },
   macroDot:       { width: 10, height: 10, borderRadius: 5 },
-  macroGrams:     { color: '#E0E0E0', fontSize: 15, fontWeight: '800' },
-  macroName:      { color: '#555555', fontSize: 11 },
+  macroGrams:     { color: COLORS.textPrimary, fontSize: 15, fontWeight: '800' },
+  macroName:      { color: COLORS.textMuted, fontSize: 11 },
 
-  // Info / formula note
-  infoNote:       { backgroundColor: '#1E1E1E', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#2C2C2C', gap: 6 },
-  infoTitle:      { color: '#9E9E9E', fontSize: 12, fontWeight: '700' },
-  infoText:       { color: '#555555', fontSize: 12, lineHeight: 20 },
+  infoNote:  { backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.md, padding: 14, borderWidth: 1, borderColor: COLORS.border, gap: 6 },
+  infoTitle: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '800' },
+  infoText:  { color: COLORS.textMuted, fontSize: 12, lineHeight: 20 },
 
-  // No-profile state
-  noProfileIcon:  { fontSize: 52 },
-  noProfileTitle: { fontSize: 22, fontWeight: '800', color: '#fff' },
-  noProfileMsg:   { color: '#9E9E9E', fontSize: 14, textAlign: 'center', lineHeight: 22 },
+  emptyIconBox: {
+    width: 80, height: 80, borderRadius: 40, backgroundColor: COLORS.secondaryBg,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  noProfileTitle: { fontSize: 22, fontWeight: '900', color: COLORS.textPrimary },
+  noProfileMsg:   { color: COLORS.textMuted, fontSize: 14, textAlign: 'center', lineHeight: 22 },
 
-  // Update profile button
-  updateBtn:         { borderRadius: 14, overflow: 'hidden' },
-  updateBtnGradient: { paddingVertical: 14, alignItems: 'center' },
-  updateBtnText:     { color: '#fff', fontSize: 15, fontWeight: '700' },
+  updateBtn:         { borderRadius: RADIUS.md, overflow: 'hidden' },
+  updateBtnGradient: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
+  updateBtnText:     { color: '#fff', fontSize: 15, fontWeight: '800' },
 
-  // AI analytics card
-  analyticsCard:     { backgroundColor: '#1E1E1E', borderRadius: 20, padding: 18, borderWidth: 1, borderColor: '#2C2C2C', gap: 14 },
-  analyticsHeader:   { gap: 2 },
-  analyticsTitle:    { color: '#fff', fontSize: 17, fontWeight: '800' },
-  analyticsSubtitle: { color: '#555555', fontSize: 11 },
-  analyseBtn:        { borderRadius: 14, overflow: 'hidden' },
-  analyseBtnGradient:{ paddingVertical: 14, alignItems: 'center' },
-  analyseBtnText:    { color: '#fff', fontSize: 15, fontWeight: '700' },
+  analyticsCard: {
+    backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.xl, padding: 18,
+    borderWidth: 1, borderColor: COLORS.border, gap: 14,
+  },
+  analyticsHeader:  { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  analyticsIconBox: {
+    width: 38, height: 38, borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.accentBg, alignItems: 'center', justifyContent: 'center',
+  },
+  analyticsTitle:    { color: COLORS.textPrimary, fontSize: 16, fontWeight: '800' },
+  analyticsSubtitle: { color: COLORS.textMuted, fontSize: 11 },
+  analyseBtn:        { borderRadius: RADIUS.md, overflow: 'hidden' },
+  analyseBtnGradient:{ minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  analyseBtnText:    { color: '#fff', fontSize: 15, fontWeight: '800' },
   analysingBox:      { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
-  analysingText:     { color: '#9E9E9E', fontSize: 13 },
-  analyseErr:        { color: '#ef4444', fontSize: 13, textAlign: 'center' },
+  analysingText:     { color: COLORS.textSecondary, fontSize: 13 },
+  analyseErr:        { color: COLORS.error, fontSize: 13, textAlign: 'center' },
 
-  // Score
   scoreRow:    { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  scoreCircle: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#003d2e', borderWidth: 2, borderColor: '#00C897', justifyContent: 'center', alignItems: 'center' },
-  scoreNumber: { color: '#00C897', fontSize: 24, fontWeight: '800' },
-  scoreMax:    { color: '#555555', fontSize: 10, textAlign: 'center' },
-  scoreLabel:  { color: '#E0E0E0', fontSize: 16, fontWeight: '800', marginBottom: 4 },
-  scoreSummary:{ color: '#9E9E9E', fontSize: 12, lineHeight: 18 },
+  scoreCircle: {
+    width: 72, height: 72, borderRadius: 36, backgroundColor: COLORS.accentBg,
+    borderWidth: 2, borderColor: COLORS.accent, justifyContent: 'center', alignItems: 'center',
+  },
+  scoreNumber:  { color: COLORS.accent, fontSize: 24, fontWeight: '900' },
+  scoreMax:     { color: COLORS.textMuted, fontSize: 10 },
+  scoreLabel:   { color: COLORS.textPrimary, fontSize: 16, fontWeight: '800', marginBottom: 4 },
+  scoreSummary: { color: COLORS.textSecondary, fontSize: 12, lineHeight: 18 },
 
-  // Insights
-  analyticsSection: { color: '#666666', fontSize: 12, fontWeight: '700', letterSpacing: 0.5 },
-  insightRow:  { flexDirection: 'row', gap: 12, backgroundColor: '#121212', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: '#2C2C2C' },
-  insightIcon: { fontSize: 22 },
-  insightMetric:{ color: '#E0E0E0', fontSize: 13, fontWeight: '700' },
-  insightText: { color: '#9E9E9E', fontSize: 12, lineHeight: 18 },
-  statusBadge: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
-  statusText:  { fontSize: 10, fontWeight: '700' },
+  analyticsSection: { color: COLORS.textMuted, fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  insightRow: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 10,
+    backgroundColor: COLORS.bgInner, borderRadius: RADIUS.md, padding: 12,
+    borderWidth: 1, borderColor: COLORS.border,
+  },
+  insightDot:    { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
+  insightMetric: { color: COLORS.textPrimary, fontSize: 13, fontWeight: '800' },
+  insightText:   { color: COLORS.textSecondary, fontSize: 12, lineHeight: 18 },
+  statusBadge:   { borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  statusText:    { fontSize: 10, fontWeight: '800' },
 
-  // Recommendations
-  recRow:   { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  recBullet:{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#00C89722', color: '#00C897', fontSize: 11, fontWeight: '800', textAlign: 'center', lineHeight: 22 },
-  recText:  { flex: 1, color: '#9E9E9E', fontSize: 13, lineHeight: 20 },
+  recRow:    { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  recBullet: {
+    width: 22, height: 22, borderRadius: 11, backgroundColor: COLORS.accentBg,
+    color: COLORS.accent, fontSize: 11, fontWeight: '800', textAlign: 'center', lineHeight: 22,
+  },
+  recText: { flex: 1, color: COLORS.textSecondary, fontSize: 13, lineHeight: 20 },
 
-  // Goal advice
-  goalAdviceCard:  { backgroundColor: '#003d2e', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#00C897' },
-  goalAdviceLabel: { color: '#00C897', fontSize: 12, fontWeight: '700', marginBottom: 4 },
-  goalAdviceText:  { color: '#E0E0E0', fontSize: 13, lineHeight: 20 },
+  goalAdviceCard: {
+    backgroundColor: COLORS.accentBg, borderRadius: RADIUS.md, padding: 14,
+    borderWidth: 1, borderColor: '#10B98155',
+  },
+  goalAdviceLabel: { color: COLORS.accent, fontSize: 12, fontWeight: '800' },
+  goalAdviceText:  { color: COLORS.textPrimary, fontSize: 13, lineHeight: 20 },
 
-  reAnalyseBtn:    { alignItems: 'center', paddingVertical: 8 },
-  reAnalyseBtnText:{ color: '#555555', fontSize: 13, fontWeight: '600' },
+  reAnalyseBtn:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8 },
+  reAnalyseBtnText: { color: COLORS.textMuted, fontSize: 13, fontWeight: '700' },
 });

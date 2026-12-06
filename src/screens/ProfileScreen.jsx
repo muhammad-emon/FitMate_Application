@@ -3,23 +3,25 @@ import {
   View, Text, ScrollView, TouchableOpacity, TextInput,
   StyleSheet, StatusBar, ActivityIndicator, Alert, Switch,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { auth } from '../config/firebase';
 import { logOut } from '../services/authService';
 import { saveUserProfile, getUserProfile, saveFastingSession, getFastingHistory } from '../services/firestoreService';
-import { FASTING_PROTOCOLS, getFastDurationMs, formatCountdown, getFastProgress } from '../utils/fastingUtils';
+import { getSubscriptionTier, TIER_COLORS } from '../services/subscriptionService';
+import { FASTING_PROTOCOLS, getFastDurationMs, formatCountdown } from '../utils/fastingUtils';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { COLORS, RADIUS, SAFE_TOP } from '../theme/colors';
 
 const GOALS = [
-  { value: 'lose', label: '🔥 Lose Weight' },
-  { value: 'maintain', label: '⚖️ Maintain' },
-  { value: 'gain', label: '💪 Gain Muscle' },
+  { value: 'lose',     label: 'Lose Weight', icon: 'flame-outline' },
+  { value: 'maintain', label: 'Maintain',    icon: 'swap-horizontal-outline' },
+  { value: 'gain',     label: 'Gain Muscle', icon: 'barbell-outline' },
 ];
 const ACTIVITY_LEVELS = [
-  { value: 'sedentary', label: 'Sedentary' },
-  { value: 'light', label: 'Lightly Active' },
-  { value: 'moderate', label: 'Moderately Active' },
-  { value: 'active', label: 'Very Active' },
+  { value: 'sedentary',   label: 'Sedentary' },
+  { value: 'light',       label: 'Lightly Active' },
+  { value: 'moderate',    label: 'Moderately Active' },
+  { value: 'active',      label: 'Very Active' },
   { value: 'very_active', label: 'Extremely Active' },
 ];
 
@@ -38,6 +40,7 @@ export default function ProfileScreen({ navigation }) {
   const [allergies, setAllergies] = useState('');
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [tier, setTier] = useState('free');
 
   // Fasting state
   const [fastingProtocol, setFastingProtocol] = useState('16:8');
@@ -48,7 +51,6 @@ export default function ProfileScreen({ navigation }) {
   const [fastingHistory, setFastingHistory] = useState([]);
   const [showHistory, setShowHistory] = useState(false);
 
-  // Guard: prevent double-firing when timer hits 0
   const completionFiredRef = useRef(false);
 
   useEffect(() => {
@@ -56,23 +58,24 @@ export default function ProfileScreen({ navigation }) {
     restoreTimer();
   }, []);
 
-  // Live countdown ticker
   useEffect(() => {
     if (!fastingActive || !fastStartTime) return;
     const interval = setInterval(() => {
       const elapsed = Date.now() - fastStartTime;
       const total = getFastDurationMs(fastingProtocol);
-      const remaining = Math.max(total - elapsed, 0);
+      const remaining = total - elapsed;
       setCountdown(formatCountdown(remaining));
-      if (remaining === 0 && !completionFiredRef.current) {
+
+      if (remaining <= 0 && !completionFiredRef.current) {
         completionFiredRef.current = true;
-        stopFast(false); // natural completion — don't cancel notification, let it fire
+        clearInterval(interval);
         if (notifEnabled) {
           Alert.alert(
-            '🎉 Fast Complete!',
+            'Fast Complete',
             `You've completed your ${fastingProtocol} fast! Great discipline — time to break your fast.`
           );
         }
+        finishFast(fastStartTime, Date.now());
       }
     }, 1000);
     return () => clearInterval(interval);
@@ -82,23 +85,21 @@ export default function ProfileScreen({ navigation }) {
     try {
       const data = await getUserProfile(uid);
       if (data) {
-        // Support web-app field names and normalize casing
-        const firstName = data.firstName || '';
-        const lastName = data.lastName || '';
-        const fullName = firstName && lastName ? `${firstName} ${lastName}` : firstName || lastName;
-        setName(data.name || data.fullName || data.displayName || fullName || '');
-        setAge(String(data.age || ''));
-        const g = (data.gender || 'male').toLowerCase();
-        setGender(g === 'm' || g.includes('male') ? 'male' : 'female');
-        setHeight(String(data.height || ''));
-        setWeight(String(data.weight || ''));
-        // Normalize goal: 'Lose Weight'→'lose', 'lose_weight'→'lose'
-        const rawGoal = (data.goal || data.fitnessGoal || 'maintain').toLowerCase();
-        if (rawGoal.includes('lose') || rawGoal.includes('loss')) setGoal('lose');
-        else if (rawGoal.includes('gain') || rawGoal.includes('muscle')) setGoal('gain');
-        else setGoal('maintain');
-        // Normalize activity level — web app stores numeric multiplier like "1.55"
-        const rawAct = String(data.activityLevel || data.activity || 'moderate').toLowerCase();
+        setName(data.name || '');
+        setAge(data.age ? String(data.age) : '');
+        const rawGender = (data.gender || 'male').toLowerCase();
+        setGender(rawGender.includes('f') ? 'female' : 'male');
+        setHeight(data.height ? String(data.height) : '');
+        setWeight(data.weight ? String(data.weight) : '');
+        const rawGoal = (data.goal || 'maintain').toLowerCase();
+        if (rawGoal.includes('lose') || rawGoal.includes('loss') || rawGoal.includes('cut')) {
+          setGoal('lose');
+        } else if (rawGoal.includes('gain') || rawGoal.includes('muscle') || rawGoal.includes('bulk')) {
+          setGoal('gain');
+        } else {
+          setGoal('maintain');
+        }
+        const rawAct = String(data.activityLevel || data.activity_level || 'moderate').toLowerCase();
         const actNum = parseFloat(rawAct);
         if (!isNaN(actNum)) {
           if (actNum <= 1.2) setActivityLevel('sedentary');
@@ -117,8 +118,12 @@ export default function ProfileScreen({ navigation }) {
         setAllergies(data.allergies || '');
         setFastingProtocol(data.fastingProtocol || '16:8');
       }
-      const history = await getFastingHistory(uid);
+      const [history, subTier] = await Promise.all([
+        getFastingHistory(uid),
+        getSubscriptionTier(uid),
+      ]);
       setFastingHistory(history);
+      setTier(subTier || 'free');
     } catch (e) {
       console.error(e);
     } finally {
@@ -134,26 +139,34 @@ export default function ProfileScreen({ navigation }) {
         setFastStartTime(Number(start));
         setFastingProtocol(protocol || '16:8');
         setFastingActive(true);
+        completionFiredRef.current = false;
       }
     } catch (e) {}
   }
 
   async function handleSave() {
     if (!name.trim()) {
-      Alert.alert('Name required', 'Please enter your full name before saving.');
+      Alert.alert('Name Required', 'Please enter your full name before saving.');
       return;
     }
     setSaving(true);
     try {
       await saveUserProfile(uid, {
-        name: name.trim(), age, gender, height, weight,
-        goal, activityLevel, dietType, allergies,
+        name: name.trim(),
+        age: age ? Number(age) : null,
+        gender,
+        height: height ? Number(height) : null,
+        weight: weight ? Number(weight) : null,
+        goal,
+        activityLevel,
+        dietType,
+        allergies: allergies.trim(),
         fastingProtocol,
         updatedAt: new Date().toISOString(),
       });
-      Alert.alert('✅ Saved', 'Profile updated successfully.');
+      Alert.alert('Saved', 'Your profile has been updated.');
     } catch (e) {
-      Alert.alert('Error', 'Could not save profile. Try again.');
+      Alert.alert('Error', 'Could not save profile.');
     } finally {
       setSaving(false);
     }
@@ -168,73 +181,104 @@ export default function ProfileScreen({ navigation }) {
     await AsyncStorage.setItem('fastProtocol', fastingProtocol);
   }
 
-  async function stopFast() {
-    if (!fastStartTime) return;
-    const end = Date.now();
-    const durationMinutes = Math.floor((end - fastStartTime) / 60000);
-
+  async function finishFast(start, end) {
+    const durationMinutes = Math.round((end - start) / 60000);
+    await AsyncStorage.removeItem('fastStartTime');
+    await AsyncStorage.removeItem('fastProtocol');
     try {
       await saveFastingSession(uid, {
         protocol: fastingProtocol,
-        startTime: new Date(fastStartTime).toISOString(),
+        startTime: new Date(start).toISOString(),
         endTime: new Date(end).toISOString(),
         durationMinutes,
       });
-      const history = await getFastingHistory(uid);
+      const [history, subTier] = await Promise.all([
+        getFastingHistory(uid),
+        getSubscriptionTier(uid),
+      ]);
       setFastingHistory(history);
+      setTier(subTier || 'free');
     } catch (e) {}
     setFastingActive(false);
     setFastStartTime(null);
     setCountdown('00:00:00');
-    await AsyncStorage.removeItem('fastStartTime');
-    await AsyncStorage.removeItem('fastProtocol');
+  }
+
+  function stopFast() {
+    Alert.alert('Stop Fast', 'Are you sure you want to end your current fast?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'End Fast', style: 'destructive', onPress: () => finishFast(fastStartTime, Date.now()) },
+    ]);
   }
 
   if (loading) {
     return (
       <View style={styles.centered}>
-        <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-        <ActivityIndicator size="large" color="#00C897" />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+        <ActivityIndicator size="large" color={COLORS.accent} />
       </View>
     );
   }
 
+  const tierColor = TIER_COLORS[tier] || COLORS.textMuted;
+
   return (
     <View style={{ flex: 1 }}>
-      <LinearGradient colors={['#121212', '#181818', '#121212']} style={StyleSheet.absoluteFill} />
-      <StatusBar barStyle="light-content" />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bgPrimary }]} />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.bgPrimary} />
       <ScrollView contentContainerStyle={styles.scroll}>
 
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>👤 Profile</Text>
-          <TouchableOpacity onPress={() => logOut()} style={styles.logoutBtn}>
+          <View style={styles.headerLeft}>
+            <Text style={styles.title}>Profile</Text>
+            <View style={[styles.tierBadge, { backgroundColor: tierColor + '20', borderColor: tierColor }]}>
+              <Text style={[styles.tierBadgeText, { color: tierColor }]}>{tier.toUpperCase()}</Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            onPress={() => logOut()}
+            style={styles.logoutBtn}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Logout"
+          >
+            <Ionicons name="log-out-outline" size={16} color={COLORS.error} />
             <Text style={styles.logoutText}>Logout</Text>
           </TouchableOpacity>
         </View>
 
-        {/* ── Personal Info ── */}
+        {/* Personal Info */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Personal Information</Text>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="person-circle-outline" size={18} color={COLORS.accent} />
+            <Text style={styles.sectionTitle}>Personal Information</Text>
+          </View>
 
           <View style={styles.labelRow}>
             <Text style={styles.label}>Full Name</Text>
-            <Text style={styles.required}>* required</Text>
+            <Text style={styles.required}>Required</Text>
           </View>
           <TextInput
             style={[styles.input, !name.trim() && styles.inputError]}
             value={name}
             onChangeText={setName}
             placeholder="Your full name"
-            placeholderTextColor="#555555"
+            placeholderTextColor={COLORS.textDim}
             autoCapitalize="words"
           />
 
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>Age</Text>
-              <TextInput style={styles.input} value={age} onChangeText={setAge}
-                placeholder="25" placeholderTextColor="#555555" keyboardType="numeric" />
+              <TextInput
+                style={styles.input}
+                value={age}
+                onChangeText={setAge}
+                placeholder="25"
+                placeholderTextColor={COLORS.textDim}
+                keyboardType="numeric"
+              />
             </View>
             <View style={{ width: 12 }} />
             <View style={{ flex: 1 }}>
@@ -247,7 +291,7 @@ export default function ProfileScreen({ navigation }) {
                     onPress={() => setGender(g)}
                   >
                     <Text style={[styles.genderText, gender === g && styles.genderTextActive]}>
-                      {g === 'male' ? '♂ Male' : '♀ Female'}
+                      {g === 'male' ? 'Male' : 'Female'}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -258,75 +302,113 @@ export default function ProfileScreen({ navigation }) {
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>Height (cm)</Text>
-              <TextInput style={styles.input} value={height} onChangeText={setHeight}
-                placeholder="175" placeholderTextColor="#555555" keyboardType="numeric" />
+              <TextInput
+                style={styles.input}
+                value={height}
+                onChangeText={setHeight}
+                placeholder="175"
+                placeholderTextColor={COLORS.textDim}
+                keyboardType="numeric"
+              />
             </View>
             <View style={{ width: 12 }} />
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>Weight (kg)</Text>
-              <TextInput style={styles.input} value={weight} onChangeText={setWeight}
-                placeholder="70" placeholderTextColor="#555555" keyboardType="numeric" />
+              <TextInput
+                style={styles.input}
+                value={weight}
+                onChangeText={setWeight}
+                placeholder="70"
+                placeholderTextColor={COLORS.textDim}
+                keyboardType="numeric"
+              />
             </View>
           </View>
         </View>
 
-        {/* ── Fitness Goals ── */}
+        {/* Fitness Goals */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Fitness Goals</Text>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="trophy-outline" size={18} color={COLORS.secondary} />
+            <Text style={styles.sectionTitle}>Fitness Goals</Text>
+          </View>
 
-          <Text style={styles.label}>Goal</Text>
+          <Text style={styles.label}>Primary Goal</Text>
           <View style={styles.pillsRow}>
-            {GOALS.map(({ value, label }) => (
-              <TouchableOpacity key={value}
-                style={[styles.pill, goal === value && styles.pillActive]}
-                onPress={() => setGoal(value)}
-              >
-                <Text style={[styles.pillText, goal === value && styles.pillTextActive]}>{label}</Text>
-              </TouchableOpacity>
-            ))}
+            {GOALS.map(({ value, label, icon }) => {
+              const active = goal === value;
+              return (
+                <TouchableOpacity
+                  key={value}
+                  style={[styles.pill, active && styles.pillActive]}
+                  onPress={() => setGoal(value)}
+                >
+                  <Ionicons name={icon} size={14} color={active ? COLORS.accent : COLORS.textMuted} />
+                  <Text style={[styles.pillText, active && styles.pillTextActive]}>{label}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           <Text style={styles.label}>Activity Level</Text>
-          {ACTIVITY_LEVELS.map(({ value, label }) => (
-            <TouchableOpacity key={value}
-              style={[styles.activityBtn, activityLevel === value && styles.activityBtnActive]}
-              onPress={() => setActivityLevel(value)}
-            >
-              <Text style={[styles.activityText, activityLevel === value && styles.activityTextActive]}>
-                {label}
-              </Text>
-              {activityLevel === value && <Text style={styles.checkmark}>✓</Text>}
-            </TouchableOpacity>
-          ))}
+          <View style={{ gap: 8 }}>
+            {ACTIVITY_LEVELS.map(({ value, label }) => {
+              const active = activityLevel === value;
+              return (
+                <TouchableOpacity
+                  key={value}
+                  style={[styles.activityBtn, active && styles.activityBtnActive]}
+                  onPress={() => setActivityLevel(value)}
+                >
+                  <Text style={[styles.activityText, active && styles.activityTextActive]}>
+                    {label}
+                  </Text>
+                  {active && <Ionicons name="checkmark-circle" size={18} color={COLORS.accent} />}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
           <Text style={styles.label}>Diet Type</Text>
           <View style={styles.pillsRow}>
-            {['balanced', 'vegetarian', 'vegan', 'keto'].map((t) => (
-              <TouchableOpacity key={t}
-                style={[styles.pill, dietType === t && styles.pillActive]}
-                onPress={() => setDietType(t)}
-              >
-                <Text style={[styles.pillText, dietType === t && styles.pillTextActive]}>
-                  {t.charAt(0).toUpperCase() + t.slice(1)}
-                </Text>
-              </TouchableOpacity>
-            ))}
+            {['balanced', 'vegetarian', 'vegan', 'keto'].map((t) => {
+              const active = dietType === t;
+              return (
+                <TouchableOpacity
+                  key={t}
+                  style={[styles.pill, active && styles.pillActive]}
+                  onPress={() => setDietType(t)}
+                >
+                  <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                    {t.charAt(0).toUpperCase() + t.slice(1)}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           <Text style={styles.label}>Allergies / Dislikes</Text>
-          <TextInput style={styles.input} value={allergies} onChangeText={setAllergies}
-            placeholder="e.g. peanuts, dairy" placeholderTextColor="#555555" />
+          <TextInput
+            style={styles.input}
+            value={allergies}
+            onChangeText={setAllergies}
+            placeholder="e.g. peanuts, dairy"
+            placeholderTextColor={COLORS.textDim}
+          />
         </View>
 
-        {/* ── Intermittent Fasting ── */}
+        {/* Intermittent Fasting */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>⏱️ Intermittent Fasting</Text>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="timer-outline" size={18} color={COLORS.info} />
+            <Text style={styles.sectionTitle}>Intermittent Fasting</Text>
+          </View>
 
-          {/* Protocol selector */}
           <Text style={styles.label}>Protocol</Text>
           <View style={styles.pillsRow}>
-            {Object.entries(FASTING_PROTOCOLS).map(([key, val]) => (
-              <TouchableOpacity key={key}
+            {Object.entries(FASTING_PROTOCOLS).map(([key]) => (
+              <TouchableOpacity
+                key={key}
                 style={[styles.pill, fastingProtocol === key && styles.pillActive]}
                 onPress={() => !fastingActive && setFastingProtocol(key)}
               >
@@ -340,42 +422,49 @@ export default function ProfileScreen({ navigation }) {
             {FASTING_PROTOCOLS[fastingProtocol]?.label} — Fast {FASTING_PROTOCOLS[fastingProtocol]?.fast}h, eat {FASTING_PROTOCOLS[fastingProtocol]?.eat}h
           </Text>
 
-          {/* Timer display */}
           <View style={styles.timerCard}>
-            <Text style={styles.timerLabel}>{fastingActive ? '🔴 Fasting' : '⚪ Not Fasting'}</Text>
+            <View style={styles.timerStatusRow}>
+              <View style={[styles.statusDot, { backgroundColor: fastingActive ? COLORS.error : COLORS.textDim }]} />
+              <Text style={styles.timerLabel}>{fastingActive ? 'Fasting Active' : 'Not Fasting'}</Text>
+            </View>
             <Text style={styles.timerDisplay}>{fastingActive ? countdown : '--:--:--'}</Text>
 
             <TouchableOpacity
-              style={[styles.timerBtn, fastingActive && styles.timerBtnStop]}
+              style={styles.timerBtn}
               onPress={fastingActive ? stopFast : startFast}
               activeOpacity={0.85}
             >
-              <LinearGradient
-                colors={fastingActive ? ['#dc2626', '#b91c1c'] : ['#00C897', '#FF884B']}
-                style={styles.timerBtnGradient}
-                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-              >
+              <View style={[styles.timerBtnGradient, { backgroundColor: fastingActive ? COLORS.error : COLORS.accentDark }]}>
+                <Ionicons name={fastingActive ? 'stop' : 'play'} size={16} color="#fff" />
                 <Text style={styles.timerBtnText}>
-                  {fastingActive ? '⏹ Stop Fast' : '▶ Start Fast'}
+                  {fastingActive ? 'Stop Fast' : 'Start Fast'}
                 </Text>
-              </LinearGradient>
+              </View>
             </TouchableOpacity>
 
             <View style={styles.notifRow}>
-              <Text style={styles.notifLabel}>Notifications</Text>
-              <Switch value={notifEnabled} onValueChange={setNotifEnabled}
-                trackColor={{ false: '#2C2C2C', true: '#00C897' }} thumbColor="#fff" />
+              <Text style={styles.notifLabel}>Completion alert</Text>
+              <Switch
+                value={notifEnabled}
+                onValueChange={setNotifEnabled}
+                trackColor={{ false: COLORS.border, true: COLORS.accent }}
+                thumbColor="#fff"
+              />
             </View>
           </View>
 
-          {/* Fasting history */}
           <TouchableOpacity
             style={styles.historyToggle}
             onPress={() => setShowHistory(!showHistory)}
           >
             <Text style={styles.historyToggleText}>
-              {showHistory ? '▲ Hide History' : '▼ Show Fasting History'}
+              Fasting History ({fastingHistory.length})
             </Text>
+            <Ionicons
+              name={showHistory ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={COLORS.accent}
+            />
           </TouchableOpacity>
 
           {showHistory && (
@@ -403,27 +492,24 @@ export default function ProfileScreen({ navigation }) {
           onPress={() => navigation?.navigate('Subscription')}
           activeOpacity={0.85}
         >
-          <LinearGradient
-            colors={['#1E1E1E', '#2C2C2C']} style={styles.subscriptionBtnInner}
-            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-          >
-            <Text style={styles.subscriptionBtnIcon}>👑</Text>
+          <View style={styles.subscriptionIconBox}>
+            <Ionicons name="diamond-outline" size={20} color={COLORS.secondary} />
+          </View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.subscriptionBtnText}>Manage Subscription</Text>
-            <Text style={styles.subscriptionBtnArrow}>›</Text>
-          </LinearGradient>
+            <Text style={styles.subscriptionBtnSub}>Current plan: {tier.toUpperCase()}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={COLORS.textMuted} />
         </TouchableOpacity>
 
-        {/* Save button */}
+        {/* Save Button */}
         <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving} activeOpacity={0.85}>
-          <LinearGradient
-            colors={['#00C897', '#FF884B']} style={styles.saveBtnGradient}
-            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-          >
+          <View style={[styles.saveBtnGradient, { backgroundColor: COLORS.accentDark }]}>
             {saving
               ? <ActivityIndicator color="#fff" />
-              : <Text style={styles.saveBtnText}>💾 Save Profile</Text>
+              : <Text style={styles.saveBtnText}>Save Profile</Text>
             }
-          </LinearGradient>
+          </View>
         </TouchableOpacity>
 
       </ScrollView>
@@ -433,62 +519,116 @@ export default function ProfileScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  scroll: { padding: 20, paddingTop: 56, paddingBottom: 60 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
-  title: { fontSize: 24, fontWeight: '800', color: '#fff' },
-  logoutBtn: { backgroundColor: '#1E1E1E', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, borderWidth: 1, borderColor: '#2C2C2C' },
-  logoutText: { color: '#f87171', fontSize: 13, fontWeight: '600' },
-  section: { backgroundColor: '#1E1E1E', borderRadius: 20, padding: 18, marginBottom: 16, borderWidth: 1, borderColor: '#2C2C2C' },
-  sectionTitle: { fontSize: 17, fontWeight: '700', color: '#fff', marginBottom: 16 },
-  label: { color: '#9E9E9E', fontSize: 13, fontWeight: '600', marginBottom: 6, marginTop: 12 },
-  input: {
-    backgroundColor: '#121212', color: '#fff', borderRadius: 10,
-    paddingHorizontal: 14, paddingVertical: 12, fontSize: 15,
-    borderWidth: 1, borderColor: '#2C2C2C',
+  scroll: { padding: 20, paddingTop: SAFE_TOP, paddingBottom: 48, gap: 16 },
+
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { fontSize: 26, fontWeight: '900', color: COLORS.textPrimary },
+  tierBadge: { borderWidth: 1, borderRadius: RADIUS.full, paddingHorizontal: 10, paddingVertical: 3 },
+  tierBadgeText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
+  logoutBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: COLORS.bgSecondary, paddingHorizontal: 14, minHeight: 40,
+    borderRadius: RADIUS.sm, borderWidth: 1, borderColor: COLORS.border,
   },
-  row: { flexDirection: 'row' },
-  genderRow: { flexDirection: 'row', gap: 8 },
-  genderBtn: { flex: 1, paddingVertical: 11, borderRadius: 10, borderWidth: 1, borderColor: '#2C2C2C', alignItems: 'center', backgroundColor: '#121212' },
-  genderBtnActive: { borderColor: '#00C897', backgroundColor: '#003d2e' },
-  genderText: { color: '#666666', fontSize: 13 },
-  genderTextActive: { color: '#33d4ab', fontWeight: '700' },
-  pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#2C2C2C', backgroundColor: '#121212' },
-  pillActive: { borderColor: '#00C897', backgroundColor: '#003d2e' },
-  pillText: { color: '#666666', fontSize: 13 },
-  pillTextActive: { color: '#33d4ab', fontWeight: '600' },
-  activityBtn: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: '#2C2C2C', backgroundColor: '#121212', marginBottom: 6 },
-  activityBtnActive: { borderColor: '#00C897', backgroundColor: '#003d2e' },
-  activityText: { color: '#666666', fontSize: 14 },
-  activityTextActive: { color: '#33d4ab', fontWeight: '600' },
-  checkmark: { color: '#00C897', fontWeight: '700' },
-  protocolDesc: { color: '#666666', fontSize: 12, marginTop: 6, marginBottom: 8 },
-  timerCard: { backgroundColor: '#121212', borderRadius: 16, padding: 20, alignItems: 'center', gap: 12, borderWidth: 1, borderColor: '#2C2C2C', marginTop: 8 },
-  timerLabel: { color: '#9E9E9E', fontSize: 13, fontWeight: '600' },
-  timerDisplay: { fontSize: 44, fontWeight: '800', color: '#fff', letterSpacing: 3 },
-  timerBtn: { width: '100%', borderRadius: 12, overflow: 'hidden' },
-  timerBtnStop: {},
-  timerBtnGradient: { paddingVertical: 14, alignItems: 'center' },
-  timerBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  notifRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%' },
-  notifLabel: { color: '#9E9E9E', fontSize: 14 },
-  historyToggle: { marginTop: 14, alignItems: 'center' },
-  historyToggleText: { color: '#00C897', fontSize: 13, fontWeight: '600' },
-  historyList: { marginTop: 10, gap: 8 },
-  noHistory: { color: '#555555', fontSize: 13, textAlign: 'center', paddingVertical: 12 },
-  historyItem: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#121212', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#2C2C2C' },
-  historyProtocol: { color: '#33d4ab', fontWeight: '700', fontSize: 13 },
-  historyDuration: { color: '#9E9E9E', fontSize: 13 },
-  historyDate: { color: '#555555', fontSize: 12 },
-  subscriptionBtn: { borderRadius: 14, overflow: 'hidden', marginTop: 8, marginBottom: 4 },
-  subscriptionBtnInner: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 18, borderWidth: 1, borderColor: '#2C2C2C', borderRadius: 14, gap: 10 },
-  subscriptionBtnIcon: { fontSize: 20 },
-  subscriptionBtnText: { color: '#fff', fontSize: 15, fontWeight: '600', flex: 1 },
-  subscriptionBtnArrow: { color: '#9E9E9E', fontSize: 20, fontWeight: '300' },
-  saveBtn: { borderRadius: 14, overflow: 'hidden', marginTop: 8 },
-  saveBtnGradient: { paddingVertical: 16, alignItems: 'center' },
-  saveBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  logoutText: { color: COLORS.error, fontSize: 13, fontWeight: '700' },
+
+  section: {
+    backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg,
+    padding: 18, borderWidth: 1, borderColor: COLORS.border, gap: 4,
+  },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
+  sectionTitle: { fontSize: 16, fontWeight: '800', color: COLORS.textPrimary },
+
   labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  required: { color: '#ef4444', fontSize: 11, fontWeight: '700', marginTop: 12 },
-  inputError: { borderColor: '#ef4444' },
+  label: { color: COLORS.textSecondary, fontSize: 12, fontWeight: '700', marginTop: 12, marginBottom: 6 },
+  required: { color: COLORS.error, fontSize: 11, fontWeight: '700', marginTop: 12 },
+
+  input: {
+    backgroundColor: COLORS.bgInner, color: COLORS.textPrimary, borderRadius: RADIUS.sm,
+    paddingHorizontal: 14, minHeight: 48, fontSize: 15,
+    borderWidth: 1, borderColor: COLORS.border,
+  },
+  inputError: { borderColor: COLORS.error },
+  row: { flexDirection: 'row' },
+
+  genderRow: { flexDirection: 'row', gap: 8 },
+  genderBtn: {
+    flex: 1, minHeight: 48, borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: COLORS.bgInner, borderWidth: 1, borderColor: COLORS.border,
+  },
+  genderBtnActive: { borderColor: COLORS.accent, backgroundColor: COLORS.accentBg },
+  genderText: { color: COLORS.textMuted, fontSize: 13, fontWeight: '700' },
+  genderTextActive: { color: COLORS.accent },
+
+  pillsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    paddingHorizontal: 14, paddingVertical: 10, borderRadius: RADIUS.full,
+    backgroundColor: COLORS.bgInner, borderWidth: 1, borderColor: COLORS.border,
+  },
+  pillActive: { borderColor: COLORS.accent, backgroundColor: COLORS.accentBg },
+  pillText: { color: COLORS.textMuted, fontSize: 13, fontWeight: '600' },
+  pillTextActive: { color: COLORS.accent, fontWeight: '700' },
+
+  activityBtn: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    backgroundColor: COLORS.bgInner, paddingHorizontal: 14, minHeight: 48,
+    borderRadius: RADIUS.sm, borderWidth: 1, borderColor: COLORS.border,
+  },
+  activityBtnActive: { borderColor: COLORS.accent, backgroundColor: COLORS.accentBg },
+  activityText: { color: COLORS.textMuted, fontSize: 14, fontWeight: '600' },
+  activityTextActive: { color: COLORS.textPrimary, fontWeight: '700' },
+
+  protocolDesc: { color: COLORS.textMuted, fontSize: 12, marginTop: 8, marginBottom: 6 },
+  timerCard: {
+    backgroundColor: COLORS.bgInner, borderRadius: RADIUS.md, padding: 18,
+    alignItems: 'center', gap: 12, borderWidth: 1, borderColor: COLORS.border, marginTop: 6,
+  },
+  timerStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  timerLabel: { color: COLORS.textSecondary, fontSize: 13, fontWeight: '700' },
+  timerDisplay: { fontSize: 38, fontWeight: '900', color: COLORS.textPrimary, letterSpacing: 2 },
+  timerBtn: { width: '100%', borderRadius: RADIUS.sm, overflow: 'hidden' },
+  timerBtnGradient: {
+    minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  timerBtnText: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  notifRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    width: '100%', marginTop: 4,
+  },
+  notifLabel: { color: COLORS.textMuted, fontSize: 13, fontWeight: '600' },
+
+  historyToggle: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 6, marginTop: 12, paddingVertical: 8,
+  },
+  historyToggleText: { color: COLORS.accent, fontSize: 13, fontWeight: '700' },
+  historyList: { gap: 8, marginTop: 4 },
+  noHistory: { color: COLORS.textMuted, fontSize: 13, textAlign: 'center', paddingVertical: 8 },
+  historyItem: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    backgroundColor: COLORS.bgInner, padding: 12, borderRadius: RADIUS.sm,
+    borderWidth: 1, borderColor: COLORS.border,
+  },
+  historyProtocol: { color: COLORS.accent, fontWeight: '800', fontSize: 13 },
+  historyDuration: { color: COLORS.textPrimary, fontSize: 13, fontWeight: '600' },
+  historyDate: { color: COLORS.textMuted, fontSize: 12 },
+
+  subscriptionBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 14,
+    backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg,
+    padding: 16, borderWidth: 1, borderColor: COLORS.border,
+  },
+  subscriptionIconBox: {
+    width: 42, height: 42, borderRadius: RADIUS.md,
+    backgroundColor: COLORS.secondaryBg, alignItems: 'center', justifyContent: 'center',
+  },
+  subscriptionBtnText: { color: COLORS.textPrimary, fontSize: 15, fontWeight: '800' },
+  subscriptionBtnSub: { color: COLORS.textMuted, fontSize: 12, marginTop: 2 },
+
+  saveBtn: { borderRadius: RADIUS.md, overflow: 'hidden', marginTop: 4 },
+  saveBtnGradient: { minHeight: 54, alignItems: 'center', justifyContent: 'center' },
+  saveBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
 });

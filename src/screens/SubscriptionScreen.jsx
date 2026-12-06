@@ -10,9 +10,10 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 import { auth } from '../config/firebase';
 import { upgradeTier, getSubscription } from '../services/subscriptionService';
+import { COLORS, RADIUS, SAFE_TOP } from '../theme/colors';
 
 const SubscriptionScreen = ({ navigation }) => {
   // tracks which plan the user is currently on (free, pro, ultra)
@@ -190,16 +191,16 @@ const SubscriptionScreen = ({ navigation }) => {
 
   return (
     <View style={styles.container}>
-      {/* gradient header with back button and current plan badge */}
-      <LinearGradient colors={['#1E1E1E', '#121212']} style={styles.header}>
+      <View style={[styles.header, { backgroundColor: COLORS.bgSecondary }]}>
         <View style={styles.headerTop}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
-            <Text style={styles.backButtonText}>← Back</Text>
+            <Ionicons name="arrow-back" size={18} color={COLORS.accent} />
+            <Text style={styles.backButtonText}>Back</Text>
           </TouchableOpacity>
         </View>
         <Text style={styles.headerTitle}>Subscription Plans</Text>
         {renderBadge()}
-      </LinearGradient>
+      </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
         {/* Free Tier */}
@@ -208,11 +209,10 @@ const SubscriptionScreen = ({ navigation }) => {
           <Text style={styles.cardPrice}>$0 / month</Text>
           <View style={styles.featureList}>
             <Text style={styles.featureItem}>• 0 AI diet generations</Text>
-            <Text style={styles.featureItem}>• 0 AI chat</Text>
-            <Text style={styles.featureItem}>• Manual diet planning ✅</Text>
-            <Text style={styles.featureItem}>• All basic features ✅</Text>
+            <Text style={styles.featureItem}>• 0 AI chat messages</Text>
+            <Text style={styles.featureItem}>• Manual diet planning</Text>
+            <Text style={styles.featureItem}>• All core fitness tracking</Text>
           </View>
-          {/* if they're on free show "Current Plan", otherwise mention it's included in their paid tier */}
           {currentPlan === 'free' ? (
             <View style={[styles.button, styles.buttonDisabled]}>
               <Text style={styles.buttonText}>Current Plan</Text>
@@ -226,15 +226,17 @@ const SubscriptionScreen = ({ navigation }) => {
 
         {/* Pro Tier */}
         <View style={[styles.card, styles.cardPro]}>
-          <Text style={styles.cardTitle}>Pro</Text>
-          <Text style={styles.cardPrice}>$4.99 / month</Text>
-          <View style={styles.featureList}>
-            <Text style={styles.featureItem}>• 5 AI diet generations/month</Text>
-            <Text style={styles.featureItem}>• 50 AI chat messages/month</Text>
-            <Text style={styles.featureItem}>• Manual diet editing ✅</Text>
-            <Text style={styles.featureItem}>• Priority support ✅</Text>
+          <View style={styles.tierTitleRow}>
+            <Text style={styles.cardTitle}>Pro</Text>
+            <View style={styles.popularBadge}><Text style={styles.popularBadgeText}>POPULAR</Text></View>
           </View>
-          {/* ultra users already have pro features, so no need to let them "upgrade" to pro */}
+          <Text style={[styles.cardPrice, { color: COLORS.accent }]}>$4.99 / month</Text>
+          <View style={styles.featureList}>
+            <Text style={styles.featureItem}>• 5 AI diet generations / month</Text>
+            <Text style={styles.featureItem}>• 50 AI chat messages / month</Text>
+            <Text style={styles.featureItem}>• AI workout plan generation</Text>
+            <Text style={styles.featureItem}>• Manual diet editing &amp; priority support</Text>
+          </View>
           {currentPlan === 'pro' || currentPlan === 'ultra' ? (
             <View style={[styles.button, styles.buttonDisabled]}>
               <Text style={styles.buttonText}>
@@ -245,8 +247,9 @@ const SubscriptionScreen = ({ navigation }) => {
             <TouchableOpacity
               style={styles.buttonPro}
               onPress={() => handleUpgradePress('Pro', '$4.99')}
+              activeOpacity={0.85}
             >
-              <Text style={styles.buttonText}>Upgrade to Pro</Text>
+              <Text style={[styles.buttonText, { color: COLORS.onAccent }]}>Upgrade to Pro</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -254,10 +257,10 @@ const SubscriptionScreen = ({ navigation }) => {
         {/* Ultra Tier */}
         <View style={[styles.card, styles.cardUltra]}>
           <Text style={styles.cardTitle}>Ultra</Text>
-          <Text style={styles.cardPrice}>$9.99 / month</Text>
+          <Text style={[styles.cardPrice, { color: COLORS.secondary }]}>$9.99 / month</Text>
           <View style={styles.featureList}>
-            <Text style={styles.featureItem}>• 30 AI diet generations/month</Text>
-            <Text style={styles.featureItem}>• 500 AI chat messages/month</Text>
+            <Text style={styles.featureItem}>• 30 AI diet generations / month</Text>
+            <Text style={styles.featureItem}>• 500 AI chat messages / month</Text>
             <Text style={styles.featureItem}>• Manual diet editing ✅</Text>
             <Text style={styles.featureItem}>• Priority support ✅</Text>
             <Text style={styles.featureItem}>• Advanced analytics ✅</Text>
@@ -383,222 +386,66 @@ const SubscriptionScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: '#121212',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  container: {
-    flex: 1,
-    backgroundColor: '#121212',
-  },
+  loadingContainer: { flex: 1, backgroundColor: COLORS.bgPrimary, justifyContent: 'center', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: COLORS.bgPrimary },
   header: {
-    paddingTop: 50,
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#2C2C2C',
-    alignItems: 'center',
+    paddingTop: SAFE_TOP, paddingBottom: 20, paddingHorizontal: 20,
+    borderBottomWidth: 1, borderBottomColor: COLORS.border, alignItems: 'center',
   },
-  headerTop: {
-    width: '100%',
-    flexDirection: 'row',
-    justifyContent: 'flex-start',
-    marginBottom: 10,
-  },
-  backButton: {
-    padding: 5,
-  },
-  backButtonText: {
-    color: '#00C897',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  headerTitle: {
-    color: '#FFF',
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 10,
-  },
-  badge: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  badgeText: {
-    color: '#FFF',
-    fontSize: 14,
-    fontWeight: 'bold',
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 40,
-  },
+  headerTop: { width: '100%', flexDirection: 'row', justifyContent: 'flex-start', marginBottom: 10 },
+  backButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
+  backButtonText: { color: COLORS.accent, fontSize: 15, fontWeight: '700' },
+  headerTitle: { color: COLORS.textPrimary, fontSize: 24, fontWeight: '900', marginBottom: 10 },
+  badge: { paddingHorizontal: 14, paddingVertical: 5, borderRadius: RADIUS.full },
+  badgeText: { color: '#FFF', fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
+  scrollContent: { padding: 20, paddingBottom: 40 },
   card: {
-    backgroundColor: '#1E1E1E',
-    borderRadius: 12,
-    padding: 20,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#2C2C2C',
+    backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.lg,
+    padding: 20, marginBottom: 18, borderWidth: 1, borderColor: COLORS.border,
   },
-  // pro and ultra cards get a colored border to visually differentiate them
-  cardPro: {
-    borderColor: '#00C897',
-  },
-  cardUltra: {
-    borderColor: '#FF884B',
-  },
-  cardTitle: {
-    color: '#FFF',
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 5,
-  },
-  cardPrice: {
-    color: '#888',
-    fontSize: 18,
-    marginBottom: 15,
-  },
-  featureList: {
-    marginBottom: 20,
-  },
-  featureItem: {
-    color: '#FFF',
-    fontSize: 14,
-    marginBottom: 8,
-    lineHeight: 20,
-  },
-  button: {
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  buttonDisabled: {
-    backgroundColor: '#2C2C2C',
-  },
-  buttonPro: {
-    backgroundColor: '#00C897',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  buttonUltra: {
-    backgroundColor: '#FF884B',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  buttonText: {
-    color: '#FFF',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  cardPro: { borderColor: COLORS.accent },
+  cardUltra: { borderColor: COLORS.secondary },
+  tierTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  popularBadge: { backgroundColor: COLORS.accentBg, borderColor: COLORS.accent, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 3, borderRadius: RADIUS.full },
+  popularBadgeText: { color: COLORS.accent, fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  cardTitle: { color: COLORS.textPrimary, fontSize: 22, fontWeight: '900', marginBottom: 4 },
+  cardPrice: { color: COLORS.textMuted, fontSize: 18, fontWeight: '700', marginBottom: 14 },
+  featureList: { marginBottom: 18 },
+  featureItem: { color: COLORS.textSecondary, fontSize: 14, marginBottom: 8, lineHeight: 20 },
+  button: { minHeight: 48, borderRadius: RADIUS.md, alignItems: 'center', justifyContent: 'center' },
+  buttonDisabled: { backgroundColor: COLORS.bgElevated },
+  buttonPro: { backgroundColor: COLORS.accent, minHeight: 48, borderRadius: RADIUS.md, alignItems: 'center', justifyContent: 'center' },
+  buttonUltra: { backgroundColor: COLORS.secondary, minHeight: 48, borderRadius: RADIUS.md, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { color: '#FFF', fontSize: 15, fontWeight: '800' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center' },
   modalContent: {
-    width: '90%',
-    backgroundColor: '#1E1E1E',
-    borderRadius: 12,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: '#2C2C2C',
+    width: '90%', backgroundColor: COLORS.bgSecondary, borderRadius: RADIUS.xl,
+    padding: 22, borderWidth: 1, borderColor: COLORS.border,
   },
-  modalTitle: {
-    color: '#FFF',
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 5,
-    textAlign: 'center',
-  },
-  modalSubtitle: {
-    color: '#00C897',
-    fontSize: 14,
-    marginBottom: 20,
-    textAlign: 'center',
-  },
+  modalTitle: { color: COLORS.textPrimary, fontSize: 20, fontWeight: '900', marginBottom: 5, textAlign: 'center' },
+  modalSubtitle: { color: COLORS.accent, fontSize: 14, marginBottom: 20, textAlign: 'center', fontWeight: '700' },
   input: {
-    backgroundColor: '#121212',
-    color: '#FFF',
-    borderRadius: 8,
-    paddingHorizontal: 15,
-    paddingVertical: 12,
-    marginBottom: 15,
-    borderWidth: 1,
-    borderColor: '#2C2C2C',
+    backgroundColor: COLORS.bgInner, color: COLORS.textPrimary, borderRadius: RADIUS.sm,
+    paddingHorizontal: 14, minHeight: 48, marginBottom: 14, borderWidth: 1, borderColor: COLORS.border,
   },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  halfInput: {
-    width: '48%',
-  },
+  row: { flexDirection: 'row', justifyContent: 'space-between' },
+  halfInput: { width: '48%' },
   payButton: {
-    backgroundColor: '#00C897',
-    paddingVertical: 15,
-    borderRadius: 8,
-    alignItems: 'center',
-    marginBottom: 10,
-    marginTop: 10,
+    backgroundColor: COLORS.accent, minHeight: 50, borderRadius: RADIUS.md,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 10, marginTop: 8,
   },
-  cancelButton: {
-    paddingVertical: 15,
-    alignItems: 'center',
-  },
-  cancelButtonText: {
-    color: '#888',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  successContainer: {
-    alignItems: 'center',
-    paddingVertical: 20,
-  },
+  cancelButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  cancelButtonText: { color: COLORS.textMuted, fontSize: 15, fontWeight: '700' },
+  successContainer: { alignItems: 'center', paddingVertical: 20 },
   successIcon: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#00C897',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
+    width: 64, height: 64, borderRadius: 32, backgroundColor: COLORS.accent,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 18,
   },
-  successIconText: {
-    color: '#FFF',
-    fontSize: 30,
-    fontWeight: 'bold',
-  },
-  successText: {
-    color: '#FFF',
-    fontSize: 22,
-    fontWeight: 'bold',
-    marginBottom: 30,
-  },
-  doneButton: {
-    backgroundColor: '#00C897',
-    paddingVertical: 12,
-    paddingHorizontal: 30,
-    borderRadius: 8,
-  },
-  cancelPlanBtn: {
-    marginTop: 8,
-    marginBottom: 32,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  cancelPlanText: {
-    color: '#ef4444',
-    fontSize: 14,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
+  successIconText: { color: '#FFF', fontSize: 30, fontWeight: 'bold' },
+  successText: { color: COLORS.textPrimary, fontSize: 22, fontWeight: '900', marginBottom: 24 },
+  doneButton: { backgroundColor: COLORS.accent, paddingVertical: 12, paddingHorizontal: 32, borderRadius: RADIUS.md },
+  cancelPlanBtn: { marginTop: 8, marginBottom: 32, paddingVertical: 14, alignItems: 'center' },
+  cancelPlanText: { color: COLORS.error, fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
 });
 
 export default SubscriptionScreen;
